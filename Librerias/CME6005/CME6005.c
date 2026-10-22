@@ -307,15 +307,15 @@ void CME6005_NTCO_FallingEdgeCallback(void)
 
 			CME6005_trama[CME6005_bit_actual] = tipo_bit;
 
-			/* Validar marcadores en sus posiciones esperadas (P1-P5) */
-			if (es_posicion_marcador(CME6005_bit_actual))
+			/*
+			 * Marcador solo en sus posiciones (0, 9, 19, 29, 39, 49, 59) y
+			 * datos solo fuera de ellas; cualquier otro caso es error.
+			 */
+			if (es_posicion_marcador(CME6005_bit_actual) !=
+				(tipo_bit == BIT_MARCADOR))
 			{
-				if (tipo_bit != BIT_MARCADOR)
-				{
-					/* Marcador esperado pero llegó un bit de datos → error */
-					CME6005_Reset();
-					break;
-				}
+				CME6005_Reset();
+				break;
 			}
 
 			CME6005_bit_actual++;
