@@ -45,7 +45,7 @@ static uint16_t PON_GPIO_Pin = 0;
 static GPIO_TypeDef *NTCO_GPIO_Port = NULL;
 static uint16_t NTCO_GPIO_Pin = 0;
 
-static WWVB_State_t CME6005_estado = WWVB_STATE_POWER_DOWN;
+static volatile WWVB_State_t CME6005_estado = WWVB_STATE_POWER_DOWN; /* Compartido ISR ↔ main */
 static uint8_t CME6005_trama[WWVB_FRAME_BITS];
 static uint8_t CME6005_bit_actual = 0;
 static uint32_t CME6005_inicio_pulso = 0;
@@ -416,24 +416,41 @@ CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
 		return CME6005_NOT_INITIALIZED;
 	}
 
+	CME6005_Status_t status = CME6005_OK;
+
+	/*
+	 * Sección crítica: la ISR puede decodificar una trama nueva y sobrescribir
+	 * CME6005_tiempo / las banderas mientras se leen. Se guarda PRIMASK para no
+	 * rehabilitar interrupciones si el llamador ya las tenía deshabilitadas.
+	 */
+	uint32_t primask = __get_PRIMASK();
+	__disable_irq();
+
 	if (!CME6005_trama_lista)
 	{
 		if (CME6005_trama_error)
 		{
 			/* Se reporta una sola vez por trama descartada */
 			CME6005_trama_error = 0U;
-			return CME6005_FRAME_ERROR;
+			status = CME6005_FRAME_ERROR;
 		}
-		return CME6005_NOT_READY;
+		else
+		{
+			status = CME6005_NOT_READY;
+		}
 	}
-
-	if (tiempo_out != NULL)
+	else
 	{
-		memcpy(tiempo_out, &CME6005_tiempo, sizeof(WWVB_Tiempo_t));
+		if (tiempo_out != NULL)
+		{
+			memcpy(tiempo_out, &CME6005_tiempo, sizeof(WWVB_Tiempo_t));
+		}
+
+		/* La recepción continúa en la ISR; solo se consume la trama */
+		CME6005_trama_lista = 0U;
 	}
 
-	/* La recepción continúa en la ISR; solo se consume la trama */
-	CME6005_trama_lista = 0U;
+	__set_PRIMASK(primask);
 
-	return CME6005_OK;
+	return status;
 }
