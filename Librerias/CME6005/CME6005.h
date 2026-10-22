@@ -69,7 +69,7 @@ typedef struct {
   uint8_t horas;              /**< Horas en UTC (0 - 23)                   */
   uint16_t dia_del_anio;      /**< Día del año (1 - 366)                   */
   uint8_t anio;               /**< Últimos dos dígitos del año (00 - 99)   */
-  uint8_t dst;                /**< Bits DST: bit1=DST vigente, bit0=cambio */
+  uint8_t dst;                /**< Bits DST: bit1=bit57 WWVB, bit0=bit58   */
   uint8_t anio_bisiesto;      /**< 1 = año bisiesto                        */
   uint8_t segundo_intercalar; /**< 1 = segundo intercalar al final del mes */
   int8_t correccion_uti;      /**< Corrección UTI en décimas de segundo    */

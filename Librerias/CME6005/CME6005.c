@@ -118,18 +118,18 @@ static uint8_t es_posicion_marcador(uint8_t pos)
  *         29    -       Marcador P3
  *       30-33  8,4,2,1  Día del año (unidades BCD)
  *       34-35   -       Sin uso
- *       36-38  +,-,-    Signo UTI (bit36='+', bit37='-')
+ *       36-38  +,-,+    Signo UTI (bits 36 y 38='+', bit37='-')
  *         39    -       Marcador P4
  *       40-43 0.8,0.4,0.2,0.1  Corrección UTI (en décimas de segundo)
  *         44    -       Sin uso
  *       45-48 80,40,20,10  Año (decenas BCD)
  *         49    -       Marcador P5
  *       50-53  8,4,2,1  Año (unidades BCD)
- *         54    -       Indicador año bisiesto (LYI)
- *         55    -       Advertencia segundo intercalar (LSW)
- *       56-57   -       Bits DST (00=estándar, 10=verano, 01=termina hoy,
- *                                 11=comienza hoy)
- *         58    -       Sin uso
+ *         54    -       Sin uso
+ *         55    -       Indicador año bisiesto (LYI)
+ *         56    -       Advertencia segundo intercalar (LSW)
+ *       57-58   -       Bits DST (00=estándar, 11=verano, 10=comienza hoy,
+ *                                 01=termina hoy)
  *         59    -       Marcador de referencia de trama (FRM)
  */
 static void decodificar_trama(void)
@@ -159,10 +159,10 @@ static void decodificar_trama(void)
 	uint8_t valor_uti = (uint8_t)(b[40] * 8U + b[41] * 4U + b[42] * 2U + b[43]);
 	t->correccion_uti = signo_uti * (int8_t)valor_uti;
 
-	/* ---- Indicadores (bits 54-57) ---- */
-	t->anio_bisiesto = b[54];
-	t->segundo_intercalar = b[55];
-	t->dst = (uint8_t)((b[56] << 1U) | b[57]);
+	/* ---- Indicadores (bits 55-58) ---- */
+	t->anio_bisiesto = b[55];
+	t->segundo_intercalar = b[56];
+	t->dst = (uint8_t)((b[57] << 1U) | b[58]);
 }
 
 // ============================================================================
