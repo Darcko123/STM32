@@ -24,6 +24,9 @@
 /** @brief Valor que indica un marcador de posición (pulso ~800 ms). */
 #define BIT_MARCADOR 2U
 
+/** @brief Pulso fuera de [WWVB_PULSE_MIN_MS, WWVB_PULSE_MAX_MS]. */
+#define BIT_INVALIDO 3U
+
 /**
  * @brief Posiciones de los marcadores de posición dentro de la trama WWVB.
  *        P0=0, P1=9, P2=19, P3=29, P4=39, P5=49.
@@ -59,11 +62,15 @@ static uint8_t CME6005_Initialized = 0;
  * @brief Clasifica un pulso de NTCO según su duración.
  *
  * @param duracion_ms Duración medida en milisegundos.
- * @return BIT_CERO, BIT_UNO o BIT_MARCADOR.
+ * @return BIT_CERO, BIT_UNO, BIT_MARCADOR o BIT_INVALIDO.
  */
 static uint8_t clasificar_pulso(uint32_t duracion_ms)
 {
-	if (duracion_ms < WWVB_BIT0_THRESHOLD_MS)
+	if ((duracion_ms < WWVB_PULSE_MIN_MS) || (duracion_ms > WWVB_PULSE_MAX_MS))
+	{
+		return BIT_INVALIDO;
+	}
+	else if (duracion_ms < WWVB_BIT0_THRESHOLD_MS)
 	{
 		return BIT_CERO;
 	}
@@ -301,6 +308,13 @@ void CME6005_NTCO_FallingEdgeCallback(void)
 			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
 			{
 				/* No debería ocurrir; reiniciar sincronización */
+				CME6005_Reset();
+				break;
+			}
+
+			/* Ruido o timestamp viejo: la trama ya no es confiable */
+			if (tipo_bit == BIT_INVALIDO)
+			{
 				CME6005_Reset();
 				break;
 			}

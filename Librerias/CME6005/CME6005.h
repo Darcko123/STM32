@@ -52,6 +52,18 @@
 #define WWVB_BIT1_THRESHOLD_MS 650U
 
 /**
+ * @brief Duración mínima de un pulso válido. Pulsos más cortos se consideran
+ *        ruido (calibrable en campo).
+ */
+#define WWVB_PULSE_MIN_MS 100U
+
+/**
+ * @brief Duración máxima de un pulso válido (nominal marcador 800 ms). Pulsos
+ *        más largos indican un timestamp de inicio viejo o señal perdida.
+ */
+#define WWVB_PULSE_MAX_MS 1000U
+
+/**
  * @brief Tiempo mínimo de espera tras activar PON antes de que la recepción
  *        sea confiable (típico 0.5 s, máximo 2 s según datasheet CME6005).
  */
