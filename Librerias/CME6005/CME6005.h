@@ -97,7 +97,6 @@ typedef enum {
   WWVB_STATE_POWER_DOWN = 0, /**< Módulo apagado (PON = HIGH)                */
   WWVB_STATE_SYNCING = 1,    /**< Buscando dos marcadores 800 ms consecutivos */
   WWVB_STATE_RECEIVING = 2,  /**< Recibiendo bits de la trama                */
-  WWVB_STATE_FRAME_READY = 3, /**< Trama completa lista para leer             */
 } WWVB_State_t;
 
 // ============================================================================
@@ -177,8 +176,9 @@ uint8_t CME6005_IsFrameReady(void);
 /**
  * @brief Copia el tiempo decodificado al buffer del usuario.
  *
- *        Tras la lectura, el estado regresa a WWVB_STATE_SYNCING para
- *        comenzar a recibir la siguiente trama automáticamente.
+ *        Consume la trama (CME6005_IsFrameReady() vuelve a 0). La recepción
+ *        continúa sin perder sincronía; la siguiente trama queda lista al
+ *        terminar el minuto en curso.
  *
  * @param tiempo_out Puntero a la estructura donde se copiará el tiempo.
  * @return CME6005_OK       si la trama estaba lista.

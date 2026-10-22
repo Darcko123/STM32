@@ -48,6 +48,7 @@ static uint8_t CME6005_bit_actual = 0;
 static uint32_t CME6005_inicio_pulso = 0;
 static uint8_t CME6005_marcadores_consecutivos = 0;
 static WWVB_Tiempo_t CME6005_tiempo;
+static volatile uint8_t CME6005_trama_lista = 0; /* La escribe la ISR, la lee main */
 static uint8_t CME6005_Initialized = 0;
 
 // ============================================================================
@@ -207,6 +208,7 @@ CME6005_Status_t CME6005_PowerOn(void)
 	CME6005_estado = WWVB_STATE_SYNCING;
 	CME6005_bit_actual = 0U;
 	CME6005_marcadores_consecutivos = 0U;
+	CME6005_trama_lista = 0U;
 
 	return CME6005_OK;
 }
@@ -320,8 +322,13 @@ void CME6005_NTCO_FallingEdgeCallback(void)
 
 			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
 			{
+				/*
+				 * Seguir en RECEIVING: el siguiente pulso es el marcador P0
+				 * de la trama siguiente, que ya se valida como posición 0.
+				 */
 				decodificar_trama();
-				CME6005_estado = WWVB_STATE_FRAME_READY;
+				CME6005_trama_lista = 1U;
+				CME6005_bit_actual = 0U;
 			}
 			break;
 
@@ -338,7 +345,7 @@ uint8_t CME6005_IsFrameReady(void)
 	{
 		return 0U;
 	}
-	return (CME6005_estado == WWVB_STATE_FRAME_READY) ? 1U : 0U;
+	return CME6005_trama_lista;
 }
 
 CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
@@ -348,7 +355,7 @@ CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
 		return CME6005_NOT_INITIALIZED;
 	}
 
-	if (CME6005_estado != WWVB_STATE_FRAME_READY)
+	if (!CME6005_trama_lista)
 	{
 		return CME6005_NOT_READY;
 	}
@@ -358,9 +365,8 @@ CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
 		memcpy(tiempo_out, &CME6005_tiempo, sizeof(WWVB_Tiempo_t));
 	}
 
-	/* Preparar para la siguiente trama sin volver a buscar sincronía */
-	CME6005_bit_actual = 0U;
-	CME6005_estado = WWVB_STATE_SYNCING;
+	/* La recepción continúa en la ISR; solo se consume la trama */
+	CME6005_trama_lista = 0U;
 
 	return CME6005_OK;
 }
