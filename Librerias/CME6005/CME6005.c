@@ -52,6 +52,7 @@ static uint32_t CME6005_inicio_pulso = 0;
 static uint8_t CME6005_marcadores_consecutivos = 0;
 static WWVB_Tiempo_t CME6005_tiempo;
 static volatile uint8_t CME6005_trama_lista = 0; /* La escribe la ISR, la lee main */
+static volatile uint8_t CME6005_trama_error = 0; /* Última trama descartada por rangos */
 static uint8_t CME6005_Initialized = 0;
 
 // ============================================================================
@@ -103,7 +104,21 @@ static uint8_t es_posicion_marcador(uint8_t pos)
 }
 
 /**
+ * @brief Convierte 4 bits consecutivos (pesos 8,4,2,1) en un dígito BCD.
+ *
+ * @param b Puntero al primer bit (el de peso 8).
+ * @return Valor 0 - 15; > 9 indica un dígito BCD inválido.
+ */
+static uint8_t bcd4(const uint8_t *b)
+{
+	return (uint8_t)(b[0] * 8U + b[1] * 4U + b[2] * 2U + b[3]);
+}
+
+/**
  * @brief Decodifica la trama WWVB almacenada en CME6005_trama[].
+ *
+ *        Solo actualiza CME6005_tiempo si todos los dígitos BCD son <= 9 y
+ *        minutos <= 59, horas <= 23 y día del año en 1 - 366.
  *
  *        Formato de trama WWVB (NIST):
  *
@@ -139,38 +154,60 @@ static uint8_t es_posicion_marcador(uint8_t pos)
  *       57-58   -       Bits DST (00=estándar, 11=verano, 10=comienza hoy,
  *                                 01=termina hoy)
  *         59    -       Marcador de referencia de trama (FRM)
+ *
+ * @return 1 si la trama es válida, 0 si se descartó.
  */
-static void decodificar_trama(void)
+static uint8_t decodificar_trama(void)
 {
 	const uint8_t *b = CME6005_trama;
-	WWVB_Tiempo_t *t = &CME6005_tiempo;
+	WWVB_Tiempo_t t;
+
+	/* Dígitos de 4 bits: un bit volteado puede dar valores 10 - 15 */
+	uint8_t min_uni   = bcd4(&b[5]);
+	uint8_t hora_uni  = bcd4(&b[15]);
+	uint8_t dia_dec   = bcd4(&b[25]);
+	uint8_t dia_uni   = bcd4(&b[30]);
+	uint8_t valor_uti = bcd4(&b[40]);
+	uint8_t anio_dec  = bcd4(&b[45]);
+	uint8_t anio_uni  = bcd4(&b[50]);
+
+	if ((min_uni > 9U) || (hora_uni > 9U) || (dia_dec > 9U) || (dia_uni > 9U) ||
+		(valor_uti > 9U) || (anio_dec > 9U) || (anio_uni > 9U))
+	{
+		return 0U;
+	}
 
 	/* ---- Minutos (bits 1-8) ---- */
-	t->minutos = (uint8_t)(b[1] * 40U + b[2] * 20U + b[3] * 10U + b[5] * 8U +
-			b[6] * 4U + b[7] * 2U + b[8]);
+	t.minutos = (uint8_t)((b[1] * 4U + b[2] * 2U + b[3]) * 10U + min_uni);
 
 	/* ---- Horas (bits 12-18) ---- */
-	t->horas = (uint8_t)(b[12] * 20U + b[13] * 10U + b[15] * 8U + b[16] * 4U +
-			b[17] * 2U + b[18]);
+	t.horas = (uint8_t)((b[12] * 2U + b[13]) * 10U + hora_uni);
 
 	/* ---- Día del año (bits 22-33) ---- */
-	t->dia_del_anio = (uint16_t)(b[22] * 200U + b[23] * 100U + b[25] * 80U +
-			b[26] * 40U + b[27] * 20U + b[28] * 10U +
-			b[30] * 8U + b[31] * 4U + b[32] * 2U + b[33]);
+	t.dia_del_anio = (uint16_t)((b[22] * 2U + b[23]) * 100U + dia_dec * 10U +
+			dia_uni);
+
+	/* Las decenas de 3 y 2 bits se acotan con el rango del campo completo */
+	if ((t.minutos > 59U) || (t.horas > 23U) ||
+		(t.dia_del_anio < 1U) || (t.dia_del_anio > 366U))
+	{
+		return 0U;
+	}
 
 	/* ---- Año (bits 45-53) ---- */
-	t->anio = (uint8_t)(b[45] * 80U + b[46] * 40U + b[47] * 20U + b[48] * 10U +
-			b[50] * 8U + b[51] * 4U + b[52] * 2U + b[53]);
+	t.anio = (uint8_t)(anio_dec * 10U + anio_uni);
 
 	/* ---- Corrección UTI (bits 36-43) ---- */
 	int8_t signo_uti = (b[36] == BIT_UNO) ? 1 : -1;
-	uint8_t valor_uti = (uint8_t)(b[40] * 8U + b[41] * 4U + b[42] * 2U + b[43]);
-	t->correccion_uti = signo_uti * (int8_t)valor_uti;
+	t.correccion_uti = signo_uti * (int8_t)valor_uti;
 
 	/* ---- Indicadores (bits 55-58) ---- */
-	t->anio_bisiesto = b[55];
-	t->segundo_intercalar = b[56];
-	t->dst = (uint8_t)((b[57] << 1U) | b[58]);
+	t.anio_bisiesto = b[55];
+	t.segundo_intercalar = b[56];
+	t.dst = (uint8_t)((b[57] << 1U) | b[58]);
+
+	CME6005_tiempo = t;
+	return 1U;
 }
 
 // ============================================================================
@@ -216,6 +253,7 @@ CME6005_Status_t CME6005_PowerOn(void)
 	CME6005_bit_actual = 0U;
 	CME6005_marcadores_consecutivos = 0U;
 	CME6005_trama_lista = 0U;
+	CME6005_trama_error = 0U;
 
 	return CME6005_OK;
 }
@@ -339,9 +377,18 @@ void CME6005_NTCO_FallingEdgeCallback(void)
 				/*
 				 * Seguir en RECEIVING: el siguiente pulso es el marcador P0
 				 * de la trama siguiente, que ya se valida como posición 0.
+				 * Una trama fuera de rango no rompe la sincronía (los
+				 * marcadores fueron correctos), solo se descarta.
 				 */
-				decodificar_trama();
-				CME6005_trama_lista = 1U;
+				if (decodificar_trama())
+				{
+					CME6005_trama_lista = 1U;
+					CME6005_trama_error = 0U;
+				}
+				else
+				{
+					CME6005_trama_error = 1U;
+				}
 				CME6005_bit_actual = 0U;
 			}
 			break;
@@ -371,6 +418,12 @@ CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
 
 	if (!CME6005_trama_lista)
 	{
+		if (CME6005_trama_error)
+		{
+			/* Se reporta una sola vez por trama descartada */
+			CME6005_trama_error = 0U;
+			return CME6005_FRAME_ERROR;
+		}
 		return CME6005_NOT_READY;
 	}
 

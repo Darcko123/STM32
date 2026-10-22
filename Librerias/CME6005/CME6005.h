@@ -98,7 +98,7 @@ typedef enum {
   CME6005_OK = 0,          /**< Operación exitosa                          */
   CME6005_ERROR = 1,       /**< Error genérico                             */
   CME6005_NOT_READY = 2,   /**< Trama aún no disponible                    */
-  CME6005_FRAME_ERROR = 3, /**< Error de sincronización o marcador inválido */
+  CME6005_FRAME_ERROR = 3, /**< Trama descartada (valores fuera de rango)  */
   CME6005_NOT_INITIALIZED = 4, /**< Módulo no inicializado */
 } CME6005_Status_t;
 
@@ -195,6 +195,8 @@ uint8_t CME6005_IsFrameReady(void);
  * @param tiempo_out Puntero a la estructura donde se copiará el tiempo.
  * @return CME6005_OK       si la trama estaba lista.
  * @return CME6005_NOT_READY si aún no hay trama decodificada.
+ * @return CME6005_FRAME_ERROR si la última trama se descartó por valores
+ *         fuera de rango (se reporta una sola vez; la recepción continúa).
  * @return CME6005_NOT_INITIALIZED si no se inicializó.
  */
 CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t *tiempo_out);
