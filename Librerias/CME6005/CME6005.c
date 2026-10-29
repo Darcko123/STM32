@@ -172,7 +172,7 @@ static uint8_t decodificar_trama(void)
 	uint8_t anio_uni  = bcd4(&b[50]);
 
 	if ((min_uni > 9U) || (hora_uni > 9U) || (dia_dec > 9U) || (dia_uni > 9U) ||
-		(valor_uti > 9U) || (anio_dec > 9U) || (anio_uni > 9U))
+			(valor_uti > 9U) || (anio_dec > 9U) || (anio_uni > 9U))
 	{
 		return 0U;
 	}
@@ -189,7 +189,7 @@ static uint8_t decodificar_trama(void)
 
 	/* Las decenas de 3 y 2 bits se acotan con el rango del campo completo */
 	if ((t.minutos > 59U) || (t.horas > 23U) ||
-		(t.dia_del_anio < 1U) || (t.dia_del_anio > 366U))
+			(t.dia_del_anio < 1U) || (t.dia_del_anio > 366U))
 	{
 		return 0U;
 	}
@@ -215,7 +215,7 @@ static uint8_t decodificar_trama(void)
 // ============================================================================
 
 CME6005_Status_t CME6005_Init(GPIO_TypeDef* pon_port,  uint16_t pon_pin,
-		                          GPIO_TypeDef* ntco_port, uint16_t ntco_pin)
+		GPIO_TypeDef* ntco_port, uint16_t ntco_pin)
 {
 	if (pon_port == NULL || ntco_port == NULL)
 	{
@@ -232,7 +232,7 @@ CME6005_Status_t CME6005_Init(GPIO_TypeDef* pon_port,  uint16_t pon_pin,
 	/* Asegurar que el módulo inicie apagado */
 	HAL_GPIO_WritePin(PON_GPIO_Port, PON_GPIO_Pin, GPIO_PIN_SET);
 
-  CME6005_Initialized = 1;
+	CME6005_Initialized = 1;
 	return CME6005_OK;
 }
 
@@ -314,89 +314,89 @@ void CME6005_NTCO_FallingEdgeCallback(void)
 
 	switch (CME6005_estado)
 	{
-		case WWVB_STATE_SYNCING:
-			/* ---------------------------------------------------------- */
-			if (tipo_bit == BIT_MARCADOR)
-			{
-				CME6005_marcadores_consecutivos++;
+	case WWVB_STATE_SYNCING:
+		/* ---------------------------------------------------------- */
+		if (tipo_bit == BIT_MARCADOR)
+		{
+			CME6005_marcadores_consecutivos++;
 
-				/*
-				 * Se requieren dos marcadores 800 ms seguidos:
-				 *   - Segundo 59: marcador de referencia de trama (FRM)
-				 *   - Segundo  0: marcador P0
-				 * Tras eso, el siguiente pulso corresponde al bit 1.
-				 */
-				if (CME6005_marcadores_consecutivos >= 2U)
-				{
-					CME6005_trama[0] = BIT_MARCADOR;
-					CME6005_bit_actual = 1U;
-					CME6005_marcadores_consecutivos = 0U;
-					CME6005_estado = WWVB_STATE_RECEIVING;
-				}
+			/*
+			 * Se requieren dos marcadores 800 ms seguidos:
+			 *   - Segundo 59: marcador de referencia de trama (FRM)
+			 *   - Segundo  0: marcador P0
+			 * Tras eso, el siguiente pulso corresponde al bit 1.
+			 */
+			if (CME6005_marcadores_consecutivos >= 2U)
+			{
+				CME6005_trama[0] = BIT_MARCADOR;
+				CME6005_bit_actual = 1U;
+				CME6005_marcadores_consecutivos = 0U;
+				CME6005_estado = WWVB_STATE_RECEIVING;
+			}
+		}
+		else
+		{
+			CME6005_marcadores_consecutivos = 0U;
+		}
+		break;
+
+		/* ---------------------------------------------------------- */
+	case WWVB_STATE_RECEIVING:
+		/* ---------------------------------------------------------- */
+		if (CME6005_bit_actual >= WWVB_FRAME_BITS)
+		{
+			/* No debería ocurrir; reiniciar sincronización */
+			CME6005_Reset();
+			break;
+		}
+
+		/* Ruido o timestamp viejo: la trama ya no es confiable */
+		if (tipo_bit == BIT_INVALIDO)
+		{
+			CME6005_Reset();
+			break;
+		}
+
+		CME6005_trama[CME6005_bit_actual] = tipo_bit;
+
+		/*
+		 * Marcador solo en sus posiciones (0, 9, 19, 29, 39, 49, 59) y
+		 * datos solo fuera de ellas; cualquier otro caso es error.
+		 */
+		if (es_posicion_marcador(CME6005_bit_actual) !=
+				(tipo_bit == BIT_MARCADOR))
+		{
+			CME6005_Reset();
+			break;
+		}
+
+		CME6005_bit_actual++;
+
+		if (CME6005_bit_actual >= WWVB_FRAME_BITS)
+		{
+			/*
+			 * Seguir en RECEIVING: el siguiente pulso es el marcador P0
+			 * de la trama siguiente, que ya se valida como posición 0.
+			 * Una trama fuera de rango no rompe la sincronía (los
+			 * marcadores fueron correctos), solo se descarta.
+			 */
+			if (decodificar_trama())
+			{
+				CME6005_trama_lista = 1U;
+				CME6005_trama_error = 0U;
 			}
 			else
 			{
-				CME6005_marcadores_consecutivos = 0U;
+				CME6005_trama_error = 1U;
 			}
-			break;
+			CME6005_bit_actual = 0U;
+		}
+		break;
 
-			/* ---------------------------------------------------------- */
-		case WWVB_STATE_RECEIVING:
-			/* ---------------------------------------------------------- */
-			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
-			{
-				/* No debería ocurrir; reiniciar sincronización */
-				CME6005_Reset();
-				break;
-			}
-
-			/* Ruido o timestamp viejo: la trama ya no es confiable */
-			if (tipo_bit == BIT_INVALIDO)
-			{
-				CME6005_Reset();
-				break;
-			}
-
-			CME6005_trama[CME6005_bit_actual] = tipo_bit;
-
-			/*
-			 * Marcador solo en sus posiciones (0, 9, 19, 29, 39, 49, 59) y
-			 * datos solo fuera de ellas; cualquier otro caso es error.
-			 */
-			if (es_posicion_marcador(CME6005_bit_actual) !=
-				(tipo_bit == BIT_MARCADOR))
-			{
-				CME6005_Reset();
-				break;
-			}
-
-			CME6005_bit_actual++;
-
-			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
-			{
-				/*
-				 * Seguir en RECEIVING: el siguiente pulso es el marcador P0
-				 * de la trama siguiente, que ya se valida como posición 0.
-				 * Una trama fuera de rango no rompe la sincronía (los
-				 * marcadores fueron correctos), solo se descarta.
-				 */
-				if (decodificar_trama())
-				{
-					CME6005_trama_lista = 1U;
-					CME6005_trama_error = 0U;
-				}
-				else
-				{
-					CME6005_trama_error = 1U;
-				}
-				CME6005_bit_actual = 0U;
-			}
-			break;
-
-			/* ---------------------------------------------------------- */
-		default:
-			break;
-			/* ---------------------------------------------------------- */
+		/* ---------------------------------------------------------- */
+	default:
+		break;
+		/* ---------------------------------------------------------- */
 	}
 }
 

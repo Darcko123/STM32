@@ -193,7 +193,7 @@ if (CME6005_GetTime(&hwwvb, &tiempo) == CME6005_OK)
            tiempo.horas, tiempo.minutos,
            tiempo.dia_del_anio, tiempo.anio);
 
-    if (tiempo.dst & 0x02) {
+    if (tiempo.dst == 0x03) {
         printf("Horario de verano vigente\r\n");
     }
 }
@@ -254,9 +254,9 @@ typedef struct {
 | Campo `dst` | Significado |
 |-------------|-------------|
 | `0b00` (0) | Hora estándar |
-| `0b10` (2) | Horario de verano vigente |
+| `0b11` (3) | Horario de verano vigente |
+| `0b10` (2) | Horario de verano comienza hoy a las 02:00 |
 | `0b01` (1) | Horario de verano termina hoy a las 02:00 |
-| `0b11` (3) | Horario de verano comienza hoy a las 02:00 |
 
 #### `CME6005_Handle_t` — Handle del driver
 
@@ -362,15 +362,15 @@ La trama dura exactamente **60 segundos** (bits 0–59). Los campos de tiempo se
 | 25–28   | 80, 40, 20, 10   | Día del año (decenas)      |
 | 29      | —                | Marcador P3                |
 | 30–33   | 8, 4, 2, 1       | Día del año (unidades)     |
-| 36–38   | +, −, −          | Signo UTI                  |
+| 36–38   | +, −, +          | Signo UTI                  |
 | 39      | —                | Marcador P4                |
 | 40–43   | 0.8, 0.4, 0.2, 0.1 | Corrección UTI           |
 | 45–48   | 80, 40, 20, 10   | Año (decenas)              |
 | 49      | —                | Marcador P5                |
 | 50–53   | 8, 4, 2, 1       | Año (unidades)             |
-| 54      | —                | Indicador año bisiesto     |
-| 55      | —                | Advertencia seg. intercalar|
-| 56–57   | —                | Bits DST                   |
+| 55      | —                | Indicador año bisiesto     |
+| 56      | —                | Advertencia seg. intercalar|
+| 57–58   | —                | Bits DST                   |
 | 59      | —                | Marcador de referencia (FRM)|
 
 ### Sincronización

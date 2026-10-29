@@ -29,13 +29,7 @@
 #ifndef CME6005_H
 #define CME6005_H
 
-/**
- * @brief Incluir el encabezado adecuado según la familia STM32 utilizada.
- * Por ejemplo:
- * - Para STM32F1xx: "stm32f1xx_hal.h"
- * - Para STM32F4xx: "stm32f4xx_hal.h"
- */
-#include "stm32f4xx_hal.h"
+#include "main.h"
 #include <stdint.h>
 
 // ============================================================================
@@ -77,14 +71,14 @@
  * @brief Estructura que representa la fecha y hora actuales.
  */
 typedef struct {
-  uint8_t minutos;            /**< Minutos (0 - 59)                        */
-  uint8_t horas;              /**< Horas en UTC (0 - 23)                   */
-  uint16_t dia_del_anio;      /**< Día del año (1 - 366)                   */
-  uint8_t anio;               /**< Últimos dos dígitos del año (00 - 99)   */
-  uint8_t dst;                /**< Bits DST: bit1=bit57 WWVB, bit0=bit58   */
-  uint8_t anio_bisiesto;      /**< 1 = año bisiesto                        */
-  uint8_t segundo_intercalar; /**< 1 = segundo intercalar al final del mes */
-  int8_t correccion_uti;      /**< Corrección UTI en décimas de segundo    */
+	uint8_t minutos;            /**< Minutos (0 - 59)                        */
+	uint8_t horas;              /**< Horas en UTC (0 - 23)                   */
+	uint16_t dia_del_anio;      /**< Día del año (1 - 366)                   */
+	uint8_t anio;               /**< Últimos dos dígitos del año (00 - 99)   */
+	uint8_t dst;                /**< Bits DST: bit1=bit57 WWVB, bit0=bit58   */
+	uint8_t anio_bisiesto;      /**< 1 = año bisiesto                        */
+	uint8_t segundo_intercalar; /**< 1 = segundo intercalar al final del mes */
+	int8_t correccion_uti;      /**< Corrección UTI en décimas de segundo    */
 } WWVB_Tiempo_t;
 
 // ============================================================================
@@ -95,20 +89,20 @@ typedef struct {
  * @brief Códigos de retorno de las funciones de la librería.
  */
 typedef enum {
-  CME6005_OK = 0,          /**< Operación exitosa                          */
-  CME6005_ERROR = 1,       /**< Error genérico                             */
-  CME6005_NOT_READY = 2,   /**< Trama aún no disponible                    */
-  CME6005_FRAME_ERROR = 3, /**< Trama descartada (valores fuera de rango)  */
-  CME6005_NOT_INITIALIZED = 4, /**< Módulo no inicializado */
+	CME6005_OK = 0,          /**< Operación exitosa                          */
+	CME6005_ERROR = 1,       /**< Error genérico                             */
+	CME6005_NOT_READY = 2,   /**< Trama aún no disponible                    */
+	CME6005_FRAME_ERROR = 3, /**< Trama descartada (valores fuera de rango)  */
+	CME6005_NOT_INITIALIZED = 4, /**< Módulo no inicializado */
 } CME6005_Status_t;
 
 /**
  * @brief Estados internos de la máquina de estados del decodificador WWVB.
  */
 typedef enum {
-  WWVB_STATE_POWER_DOWN = 0, /**< Módulo apagado (PON = HIGH)                */
-  WWVB_STATE_SYNCING = 1,    /**< Buscando dos marcadores 800 ms consecutivos */
-  WWVB_STATE_RECEIVING = 2,  /**< Recibiendo bits de la trama                */
+	WWVB_STATE_POWER_DOWN = 0, /**< Módulo apagado (PON = HIGH)                */
+	WWVB_STATE_SYNCING = 1,    /**< Buscando dos marcadores 800 ms consecutivos */
+	WWVB_STATE_RECEIVING = 2,  /**< Recibiendo bits de la trama                */
 } WWVB_State_t;
 
 // ============================================================================
@@ -133,7 +127,7 @@ extern "C" {
  * @return CME6005_Status_t Estado de la inicialización
  */
 CME6005_Status_t CME6005_Init(GPIO_TypeDef *pon_port, uint16_t pon_pin,
-                              GPIO_TypeDef *ntco_port, uint16_t ntco_pin);
+		GPIO_TypeDef *ntco_port, uint16_t ntco_pin);
 
 /**
  * @brief Enciende el módulo receptor (PON = LOW) e inicia la sincronización.
