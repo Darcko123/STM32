@@ -602,6 +602,25 @@ W25Q_Status_t W25Q_Write(uint32_t addr, const uint8_t* data, uint32_t len)
 }
 
 /**
+ * @brief Programa datos sin leer ni borrar el sector previamente.
+ *
+ * @param[in] addr Dirección inicial de escritura.
+ * @param[in] data Puntero a los datos a escribir.
+ * @param[in] len  Número de bytes a escribir.
+ * @return W25Q_Status_t
+ */
+W25Q_Status_t W25Q_WriteNoErase(uint32_t addr, const uint8_t* data, uint32_t len)
+{
+    if (data == NULL)           { return W25Q_INVALID_PARAM;   }
+    if (W25Q_Initialized != 1U) { return W25Q_NOT_INITIALIZED; }
+    if (len == 0U)              { return W25Q_OK;              }
+
+    if (!w25q_RangeValid(addr, len)) { return W25Q_INVALID_PARAM; }
+
+    return w25q_WriteNoCheck(addr, data, len);
+}
+
+/**
  * @brief Borra el sector de 4 KB que contiene la dirección indicada.
  *
  * @param[in] addr Dirección dentro del sector a borrar.

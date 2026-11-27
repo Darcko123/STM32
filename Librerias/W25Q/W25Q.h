@@ -91,9 +91,14 @@ typedef enum {
 /**
  * @brief Modelos soportados de la familia W25Qxx.
  *
- *        El valor es el JEDEC ID sin el byte de fabricante repetido: el byte alto
- *        es el fabricante (0xEF = Winbond) y el bajo el tipo/capacidad devuelto por
- *        el comando 0x9F. W25Q_Init() lo detecta automáticamente.
+ *        El valor es el Manufacturer/Device ID de Winbond (comando 0x90): el byte
+ *        alto es el fabricante (0xEF) y el bajo el Device ID. No coincide con el
+ *        byte de capacidad del JEDEC ID (0x9F): p. ej. el W25Q128 tiene Device ID
+ *        0x17 y capacidad JEDEC 0x18.
+ *
+ *        W25Q_Init() lee el JEDEC ID y lo traduce a este valor. El byte alto es
+ *        siempre 0xEF aunque el chip sea de otro fabricante compatible; el
+ *        fabricante real está en W25Q_Info_t::manufacturer_id.
  */
 typedef enum {
     W25Q_TYPE_W25Q10  = 0xEF10U,  /**< W25Q10,    1 Mb  (128 KB)   */
@@ -232,6 +237,31 @@ W25Q_Status_t W25Q_Read(uint32_t addr, uint8_t* data, uint32_t len);
  *         - W25Q_NOT_INITIALIZED  si el módulo no fue inicializado.
  */
 W25Q_Status_t W25Q_Write(uint32_t addr, const uint8_t* data, uint32_t len);
+
+/**
+ * @brief Programa datos sin leer ni borrar el sector previamente.
+ *
+ *        Trocea la escritura en páginas de 256 bytes y la envía directamente.
+ *        Mucho más rápida que W25Q_Write(), que lee el sector completo (4 KB)
+ *        en cada llamada. Pensada para zonas que el usuario ya borró: logs,
+ *        buffers circulares o cargas de datos por bloques.
+ *
+ * @warning La zona destino debe estar borrada (0xFF). Programar solo puede
+ *          pasar bits de 1 a 0, así que sobre datos previos el resultado es el
+ *          AND bit a bit de lo antiguo y lo nuevo, y la función devuelve W25Q_OK.
+ *          Borrar antes con W25Q_EraseSector4K() o W25Q_EraseChip().
+ *
+ * @param[in] addr Dirección inicial de escritura.
+ * @param[in] data Puntero a los datos a escribir.
+ * @param[in] len  Número de bytes a escribir.
+ * @return W25Q_Status_t
+ *         - W25Q_OK               si la escritura fue exitosa.
+ *         - W25Q_ERROR            si falló la comunicación SPI.
+ *         - W25Q_TIMEOUT          si la programación de alguna página excedió su timeout.
+ *         - W25Q_INVALID_PARAM    si @p data es NULL o el rango excede la capacidad.
+ *         - W25Q_NOT_INITIALIZED  si el módulo no fue inicializado.
+ */
+W25Q_Status_t W25Q_WriteNoErase(uint32_t addr, const uint8_t* data, uint32_t len);
 
 /**
  * @brief Borra el sector de 4 KB que contiene la dirección indicada.
