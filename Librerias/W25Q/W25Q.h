@@ -162,6 +162,18 @@ extern "C" {
 W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t cs_pin);
 
 /**
+ * @brief Desinicializa el driver W25Q liberando la configuración almacenada.
+ *
+ *        Deja la memoria en Deep Power-Down (0xB9) para minimizar el consumo.
+ *        W25Q_Init() la despierta de nuevo con 0xAB.
+ *
+ * @return W25Q_Status_t
+ *         - W25Q_OK               si se desinicializó correctamente.
+ *         - W25Q_NOT_INITIALIZED  si el módulo no está inicializado.
+ */
+W25Q_Status_t W25Q_DeInit(void);
+
+/**
  * @brief Obtiene la información del chip detectado durante la inicialización.
  *
  * @param[out] info Puntero a la estructura donde se guardarán los datos del chip.

@@ -27,6 +27,7 @@
 // ============================================================================
 
 /* -- Comandos W25Qxx usados por el driver -- */
+#define W25Q_CMD_POWER_DOWN         0xB9U   /**< Entra en Deep Power-Down                        */
 #define W25Q_CMD_RELEASE_POWER_DOWN 0xABU   /**< Sale de Deep Power-Down                         */
 #define W25Q_CMD_WRITE_ENABLE       0x06U   /**< Habilita escritura (pone el latch WEL a 1)      */
 #define W25Q_CMD_READ_STATUS_REG1   0x05U   /**< Lee el registro de estado 1                     */
@@ -362,10 +363,15 @@ W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t
 
     if ((hspi == NULL) || (cs_port == NULL)) { return W25Q_INVALID_PARAM; }
 
+    /* Re-Init: limpiar estado anterior. Se ignora a propósito: solo puede
+       devolver NOT_INITIALIZED, y aquí sabemos que sí lo está. */
+    if (W25Q_Initialized) {
+        (void)W25Q_DeInit();
+    }
+
     W25Q_hspi        = hspi;
     W25Q_CS_Port     = cs_port;
     W25Q_CS_Pin      = cs_pin;
-    W25Q_Initialized = 0U;
 
     /* Estado de partida: 3 bytes de dirección y modelo desconocido. */
     memset(&W25Q_Chip, 0, sizeof(W25Q_Chip));
@@ -424,6 +430,28 @@ W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t
     }
 
     W25Q_Initialized = 1U;
+
+    return W25Q_OK;
+}
+
+/**
+ * @brief Desinicializa el driver W25Q liberando la configuración almacenada.
+ *
+ * @return W25Q_Status_t
+ */
+W25Q_Status_t W25Q_DeInit(void)
+{
+    if (W25Q_Initialized != 1U) { return W25Q_NOT_INITIALIZED; }
+
+    /* Best-effort: dejar la memoria en Deep Power-Down. Si falla, se
+       desinicializa igual. */
+    (void)w25q_Command(W25Q_CMD_POWER_DOWN);
+
+    memset(&W25Q_Chip, 0, sizeof(W25Q_Chip));
+    W25Q_hspi        = NULL;
+    W25Q_CS_Port     = NULL;
+    W25Q_CS_Pin      = 0U;
+    W25Q_Initialized = 0U;
 
     return W25Q_OK;
 }
