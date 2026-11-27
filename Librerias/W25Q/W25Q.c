@@ -31,6 +31,7 @@
 #define W25Q_CMD_RELEASE_POWER_DOWN 0xABU   /**< Sale de Deep Power-Down                         */
 #define W25Q_CMD_WRITE_ENABLE       0x06U   /**< Habilita escritura (pone el latch WEL a 1)      */
 #define W25Q_CMD_READ_STATUS_REG1   0x05U   /**< Lee el registro de estado 1                     */
+#define W25Q_CMD_READ_STATUS_REG3   0x15U   /**< Lee el registro de estado 3                     */
 #define W25Q_CMD_READ_DATA          0x03U   /**< Lectura normal (sin ciclos dummy)               */
 #define W25Q_CMD_PAGE_PROGRAM       0x02U   /**< Programa hasta 256 bytes en una página          */
 #define W25Q_CMD_SECTOR_ERASE_4K    0x20U   /**< Borra un sector de 4 KB                         */
@@ -41,6 +42,15 @@
 #define W25Q_CMD_ENTER_4BYTE_MODE   0xB7U   /**< Entra en direccionamiento de 4 bytes (>= W25Q256) */
 
 #define W25Q_STATUS1_BUSY           0x01U   /**< Bit BUSY del registro de estado 1 */
+#define W25Q_STATUS3_ADS            0x01U   /**< Bit ADS del registro de estado 3 (1 = direcciones de 4 bytes) */
+
+/**
+ * @brief Plazo de la espera previa a cada comando [ms].
+ *
+ *        Cubre el borrado de sector, la operación de escritura más larga que
+ *        el driver puede dejar a medias tras un TIMEOUT.
+ */
+#define W25Q_PRE_COMMAND_TIMEOUT_MS W25Q_ERASE_4K_TIMEOUT_MS
 
 /**
  * @brief Tamaño máximo de cada troceo de una transferencia SPI [bytes].
@@ -126,6 +136,7 @@ static W25Q_Status_t            w25q_Transfer(const uint8_t* tx, uint16_t tx_len
 static W25Q_Status_t            w25q_Command(uint8_t cmd);
 static uint8_t                  w25q_BuildFrame(uint8_t cmd, uint32_t addr, uint8_t* frame);
 static W25Q_Status_t            w25q_WaitReady(uint32_t timeout_ms);
+static W25Q_Status_t            w25q_WriteEnable(void);
 static W25Q_Status_t            w25q_PageProgram(uint32_t addr, const uint8_t* data, uint16_t len);
 static W25Q_Status_t            w25q_WriteNoCheck(uint32_t addr, const uint8_t* data, uint32_t len);
 static bool                     w25q_RangeValid(uint32_t addr, uint32_t len);
@@ -267,6 +278,23 @@ static W25Q_Status_t w25q_WaitReady(uint32_t timeout_ms)
 }
 
 /**
+ * @brief Espera a que la memoria quede libre y pone el latch WEL a 1.
+ *
+ * @note  Si una operación anterior venció su plazo, el chip puede seguir BUSY.
+ *        En ese estado ignora WREN y el comando siguiente, y la espera posterior
+ *        devolvería OK sin haber escrito nada; esperar antes lo evita.
+ *
+ * @return W25Q_Status_t
+ */
+static W25Q_Status_t w25q_WriteEnable(void)
+{
+    W25Q_Status_t status = w25q_WaitReady(W25Q_PRE_COMMAND_TIMEOUT_MS);
+    if (status != W25Q_OK) { return status; }
+
+    return w25q_Command(W25Q_CMD_WRITE_ENABLE);
+}
+
+/**
  * @brief Programa hasta una página, sin validar parámetros ni inicialización.
  *
  *        Uso interno: los llamantes ya han comprobado el rango.
@@ -277,7 +305,7 @@ static W25Q_Status_t w25q_PageProgram(uint32_t addr, const uint8_t* data, uint16
     uint8_t       frame_len = w25q_BuildFrame(W25Q_CMD_PAGE_PROGRAM, addr, frame);
     W25Q_Status_t status;
 
-    status = w25q_Command(W25Q_CMD_WRITE_ENABLE);
+    status = w25q_WriteEnable();
     if (status != W25Q_OK) { return status; }
 
     status = w25q_Transfer(frame, frame_len, data, len, NULL, 0U);
@@ -423,8 +451,18 @@ W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t
     /* Por encima de 16 MB las direcciones de 3 bytes se quedan cortas, así que
        los modelos de 256 Mb o más pasan a modo de 4 bytes. */
     if (W25Q_Chip.type >= W25Q_TYPE_W25Q256) {
+        uint8_t status3 = 0U;
+
         status = w25q_Command(W25Q_CMD_ENTER_4BYTE_MODE);
         if (status != W25Q_OK) { return status; }
+
+        /* Si el chip no aceptó 0xB7 seguiría interpretando 3 bytes de dirección
+           y cada acceso caería en otra posición sin dar error. Se confirma con
+           el bit ADS del registro de estado 3. */
+        cmd    = W25Q_CMD_READ_STATUS_REG3;
+        status = w25q_Transfer(&cmd, 1U, NULL, 0U, &status3, 1U);
+        if (status != W25Q_OK)                  { return status;     }
+        if ((status3 & W25Q_STATUS3_ADS) == 0U) { return W25Q_ERROR; }
 
         W25Q_Chip.address_mode = W25Q_ADDRESS_MODE_4_BYTE;
     }
@@ -482,14 +520,19 @@ W25Q_Status_t W25Q_GetInfo(W25Q_Info_t* info)
  */
 W25Q_Status_t W25Q_Read(uint32_t addr, uint8_t* data, uint32_t len)
 {
-    uint8_t frame[W25Q_FRAME_MAX_LEN];
-    uint8_t frame_len;
+    uint8_t       frame[W25Q_FRAME_MAX_LEN];
+    uint8_t       frame_len;
+    W25Q_Status_t status;
 
     if (data == NULL)           { return W25Q_INVALID_PARAM;   }
     if (W25Q_Initialized != 1U) { return W25Q_NOT_INITIALIZED; }
     if (len == 0U)              { return W25Q_OK;              }
 
     if (!w25q_RangeValid(addr, len)) { return W25Q_INVALID_PARAM; }
+
+    /* Con BUSY activo el chip ignora 0x03 y se leería basura con status OK. */
+    status = w25q_WaitReady(W25Q_PRE_COMMAND_TIMEOUT_MS);
+    if (status != W25Q_OK) { return status; }
 
     frame_len = w25q_BuildFrame(W25Q_CMD_READ_DATA, addr, frame);
 
@@ -575,7 +618,7 @@ W25Q_Status_t W25Q_EraseSector4K(uint32_t addr)
 
     frame_len = w25q_BuildFrame(W25Q_CMD_SECTOR_ERASE_4K, addr, frame);
 
-    status = w25q_Command(W25Q_CMD_WRITE_ENABLE);
+    status = w25q_WriteEnable();
     if (status != W25Q_OK) { return status; }
 
     status = w25q_Transfer(frame, frame_len, NULL, 0U, NULL, 0U);
@@ -595,7 +638,7 @@ W25Q_Status_t W25Q_EraseChip(void)
 
     if (W25Q_Initialized != 1U) { return W25Q_NOT_INITIALIZED; }
 
-    status = w25q_Command(W25Q_CMD_WRITE_ENABLE);
+    status = w25q_WriteEnable();
     if (status != W25Q_OK) { return status; }
 
     status = w25q_Command(W25Q_CMD_CHIP_ERASE);

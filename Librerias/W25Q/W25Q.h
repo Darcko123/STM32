@@ -155,7 +155,8 @@ extern "C" {
  * @param[in] cs_pin   Número de pin GPIO para /CS.
  * @return W25Q_Status_t
  *         - W25Q_OK             si la inicialización fue exitosa.
- *         - W25Q_ERROR          si el chip no responde o el ID leído no es válido.
+ *         - W25Q_ERROR          si el chip no responde, el ID leído no es válido o
+ *                               no confirma el modo de 4 bytes (>= W25Q256).
  *         - W25Q_TIMEOUT        si la memoria no queda lista dentro del timeout.
  *         - W25Q_INVALID_PARAM  si @p hspi o @p cs_port son NULL.
  */
@@ -195,6 +196,7 @@ W25Q_Status_t W25Q_GetInfo(W25Q_Info_t* info);
  * @return W25Q_Status_t
  *         - W25Q_OK               si la lectura fue exitosa.
  *         - W25Q_ERROR            si falló la comunicación SPI.
+ *         - W25Q_TIMEOUT          si la memoria seguía ocupada por una operación anterior.
  *         - W25Q_INVALID_PARAM    si @p data es NULL o el rango excede la capacidad.
  *         - W25Q_NOT_INITIALIZED  si el módulo no fue inicializado.
  */
@@ -207,6 +209,17 @@ W25Q_Status_t W25Q_Read(uint32_t addr, uint8_t* data, uint32_t len);
  *        borrado-escritura, de modo que el llamante no tiene que alinear la
  *        dirección ni borrar previamente. Si el tramo destino ya está borrado
  *        (0xFF) se programa directamente sin borrar el sector.
+ *
+ * @warning Si la función devuelve un error, el contenido del rango escrito y
+ *          del resto del sector afectado queda indefinido: el sector pudo
+ *          borrarse sin llegar a reescribirse. No se informa de cuántos bytes
+ *          se escribieron.
+ *
+ * @note    SPI no tiene confirmación de recepción: W25Q_OK indica que los
+ *          comandos se enviaron y la memoria terminó, no que los datos
+ *          quedaran grabados. Con el chip desconectado y MISO sin pull-up se
+ *          puede obtener W25Q_OK. Si los datos son críticos, verificar con
+ *          W25Q_Read() tras escribir.
  *
  * @param[in] addr Dirección inicial de escritura.
  * @param[in] data Puntero a los datos a escribir.
