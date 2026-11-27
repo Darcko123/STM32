@@ -26,9 +26,8 @@
 // CONSTANTES PRIVADAS
 // ============================================================================
 
-#define W25Q_MANUFACTURER_WINBOND   0xEFU   /**< Byte de fabricante Winbond en el JEDEC ID */
-
 /* -- Comandos W25Qxx usados por el driver -- */
+#define W25Q_CMD_RELEASE_POWER_DOWN 0xABU   /**< Sale de Deep Power-Down                         */
 #define W25Q_CMD_WRITE_ENABLE       0x06U   /**< Habilita escritura (pone el latch WEL a 1)      */
 #define W25Q_CMD_READ_STATUS_REG1   0x05U   /**< Lee el registro de estado 1                     */
 #define W25Q_CMD_READ_DATA          0x03U   /**< Lectura normal (sin ciclos dummy)               */
@@ -374,6 +373,14 @@ W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t
 
     w25q_CsHigh();
 
+    /* En Deep Power-Down la memoria ignora todo salvo 0xAB, y un reset del MCU
+       no la despierta (solo un corte de alimentación). */
+    status = w25q_Command(W25Q_CMD_RELEASE_POWER_DOWN);
+    if (status != W25Q_OK) { return status; }
+
+    /* tRES1: 3 µs en W25Q; 1 ms cubre también compatibles (PUYA, GigaDevice...). */
+    HAL_Delay(1U);
+
     /* Reset por software (0x66 + 0x99): deja la memoria en un estado conocido
        aunque el MCU se haya reiniciado en mitad de una operación. */
     status = w25q_Command(W25Q_CMD_ENABLE_RESET);
@@ -385,15 +392,19 @@ W25Q_Status_t W25Q_Init(SPI_HandleTypeDef* hspi, GPIO_TypeDef* cs_port, uint16_t
     /* Margen amplio para el tiempo de reset interno (tRST). */
     HAL_Delay(10U);
 
-    status = w25q_WaitReady(W25Q_RESET_TIMEOUT_MS);
-    if (status != W25Q_OK) { return status; }
-
-    /* Identificación del chip por JEDEC ID (0x9F). */
+    /* Identificación del chip por JEDEC ID (0x9F). Se hace antes de sondear
+       BUSY: si el chip no responde, MISO se lee como 0xFF y BUSY parecería
+       activo para siempre, dando un TIMEOUT engañoso en vez de un ERROR. */
     status = w25q_Transfer(&cmd, 1U, NULL, 0U, jedec, 3U);
     if (status != W25Q_OK) { return status; }
 
     entry = w25q_LookupChip(jedec[2]);
-    if ((jedec[0] != W25Q_MANUFACTURER_WINBOND) || (entry == NULL)) { return W25Q_ERROR; }
+    /* 0x00/0xFF = bus muerto. Se acepta cualquier fabricante (0xEF Winbond,
+       0x85 PUYA...) cuyo código de capacidad siga la tabla de Winbond. */
+    if ((jedec[0] == 0x00U) || (jedec[0] == 0xFFU) || (entry == NULL)) { return W25Q_ERROR; }
+
+    status = w25q_WaitReady(W25Q_RESET_TIMEOUT_MS);
+    if (status != W25Q_OK) { return status; }
 
     W25Q_Chip.type            = entry->type;
     W25Q_Chip.manufacturer_id = jedec[0];

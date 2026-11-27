@@ -126,7 +126,7 @@ typedef enum {
  */
 typedef struct {
     W25Q_Type_t        type;             /**< Modelo detectado a partir del JEDEC ID          */
-    uint8_t            manufacturer_id;  /**< ID de fabricante (0xEF para Winbond)            */
+    uint8_t            manufacturer_id;  /**< ID de fabricante (0xEF Winbond, 0x85 PUYA...)  */
     uint8_t            memory_type;      /**< Byte de tipo de memoria del JEDEC ID            */
     uint8_t            capacity_code;    /**< Byte de capacidad del JEDEC ID                  */
     uint32_t           capacity_bytes;   /**< Capacidad total [bytes]                         */
