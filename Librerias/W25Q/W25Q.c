@@ -14,8 +14,8 @@
  *          alcanzables con el periférico SPI de la HAL (requieren QUADSPI/OCTOSPI).
  *
  * @author Daniel Ruiz
- * @date Agosto 19, 2026
- * @version 0.1.0
+ * @date Noviembre 30, 2026
+ * @version 1.0.0
  */
 
 #include "W25Q.h"

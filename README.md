@@ -35,6 +35,7 @@ Este repositorio está dividido en cuatro secciones principales:
 | [Si7021](./Librerias/Si7021/) | v2.1.0 | Sensor de temperatura y humedad (I2C) |
 | [SSD1306](./Librerias/SSD1306/) | v2.1.0 | Pantalla OLED SSD1306 por I2C |
 | [SX1262](./Librerias/SX1262/) | v2.0.0 | Módulo de radiofrecuencia para LoRa y FSK |
+| [W25Q](./Librerias/W25Q/) | v1.0.0 | Memoria Flash NOR Winbond W25Qxx (SPI) |
 
 ---
 
@@ -57,7 +58,8 @@ STM32/
 │   ├── NV3007/              # Pantalla TFT LCD NV3007 de 142x428 por SPI
 │   ├── PWM_Module/          # Módulo PWM PCA9685 de 16 canales por I2C
 │   ├── Si7021/              # Sensor de temperatura y humedad
-│   └── SX1262/              # Módulo de radiofrecuencia LoRa
+│   ├── SX1262/              # Módulo de radiofrecuencia LoRa
+│   └── W25Q/                # Memoria Flash NOR W25Qxx por SPI
 │
 ├── ExamplesLibraries/       # Ejemplos prácticos de uso de las librerías
 │   ├── MAX7219_Example/
