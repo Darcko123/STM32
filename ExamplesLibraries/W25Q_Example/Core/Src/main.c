@@ -39,6 +39,7 @@
 #define W25Q_MARCA_S0       0U                        /**< Marca en el sector 0 fuera del tramo de prueba */
 #define W25Q_MARCA_S1       (W25Q_SECTOR_SIZE + 100U) /**< Marca en el sector 1 fuera del tramo de prueba */
 #define W25Q_VERIF_MAX      64U                       /**< Bytes máximos que compara W25Q_Verificar */
+#define W25Q_NOERASE_ADDR   (W25Q_SECTOR_SIZE + W25Q_PAGE_SIZE - 8U) /**< 8 bytes antes del fin de la página 0 del sector 1: WriteNoErase cruza de página */
 
 /* Pin sin nada conectado para el Init fallido: GPIOB no tiene reloj, así que el
  * /CS real nunca baja y la memoria no contesta */
@@ -67,6 +68,9 @@ static const uint8_t msgA[]   = "Hola W25Q! Cruzando sectores.";
 static const uint8_t msgB[]   = "Adios W25Q! Reescribiendo RMW";
 static const uint8_t marca0[] = "MARCA-S0";
 static const uint8_t marca1[] = "MARCA-S1";
+
+/* El test de WriteNoErase programa msgB sobre msgA byte a byte */
+_Static_assert(sizeof(msgA) == sizeof(msgB), "msgA y msgB deben medir lo mismo");
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -84,6 +88,7 @@ static void W25Q_TestPreInit(void);
 static void W25Q_TestInfo(void);
 static void W25Q_TestEscritura(void);
 static void W25Q_TestBorrado(void);
+static void W25Q_TestWriteNoErase(void);
 static void W25Q_TestErrores(void);
 static void W25Q_TestReInit(void);
 /* USER CODE END PFP */
@@ -395,6 +400,9 @@ static void W25Q_TestSuite(void)
 	W25Q_TestBorrado();
 	HAL_Delay(2000);
 
+	W25Q_TestWriteNoErase();
+	HAL_Delay(2000);
+
 	W25Q_TestErrores();
 	HAL_Delay(2000);
 
@@ -415,8 +423,11 @@ static void W25Q_TestPreInit(void)
 	W25Q_EXPECT(W25Q_Read(0U, NULL, sizeof(rx)), W25Q_INVALID_PARAM);
 	W25Q_EXPECT(W25Q_Write(0U, msgA, sizeof(rx)), W25Q_NOT_INITIALIZED);
 	W25Q_EXPECT(W25Q_Write(0U, NULL, sizeof(rx)), W25Q_INVALID_PARAM);
+	W25Q_EXPECT(W25Q_WriteNoErase(0U, msgA, sizeof(rx)), W25Q_NOT_INITIALIZED);
+	W25Q_EXPECT(W25Q_WriteNoErase(0U, NULL, sizeof(rx)), W25Q_INVALID_PARAM);
 	W25Q_EXPECT(W25Q_EraseSector4K(0U), W25Q_NOT_INITIALIZED);
 	W25Q_EXPECT(W25Q_EraseChip(), W25Q_NOT_INITIALIZED);
+	W25Q_EXPECT(W25Q_DeInit(), W25Q_NOT_INITIALIZED);
 
 	for (uint32_t k = 0; k < sizeof(rx); k++)
 	{
@@ -489,6 +500,33 @@ static void W25Q_TestBorrado(void)
 	printf(COLOR_GREEN "Borrado OK" COLOR_RESET "\r\n");
 }
 
+static void W25Q_TestWriteNoErase(void)
+{
+	uint8_t and_ab[sizeof(msgA)];
+
+	/* -- El sector 1 quedó borrado en [Borrado]: se programa directamente cruzando
+	 *    de la página 0 a la 1, sin tocar los bytes vecinos. No gasta ciclos de borrado -- */
+	printf(COLOR_YELLOW "[WriteNoErase]" COLOR_RESET "\r\n");
+	W25Q_Verificar(W25Q_NOERASE_ADDR - 1U, NULL, sizeof(msgA) + 2U);
+	W25Q_CHECK(W25Q_WriteNoErase(W25Q_NOERASE_ADDR, msgA, sizeof(msgA)));
+	W25Q_Verificar(W25Q_NOERASE_ADDR, msgA, sizeof(msgA));
+	W25Q_Verificar(W25Q_NOERASE_ADDR - 1U, NULL, 1U);
+	W25Q_Verificar(W25Q_NOERASE_ADDR + sizeof(msgA), NULL, 1U);
+
+	/* -- Sobre datos previos sin borrar: solo bajan bits, queda msgA AND msgB y
+	 *    aun así devuelve OK (comportamiento documentado) -- */
+	for (uint32_t k = 0; k < sizeof(and_ab); k++)
+	{
+		and_ab[k] = msgA[k] & msgB[k];
+	}
+	W25Q_CHECK(W25Q_WriteNoErase(W25Q_NOERASE_ADDR, msgB, sizeof(msgB)));
+	W25Q_Verificar(W25Q_NOERASE_ADDR, and_ab, sizeof(and_ab));
+
+	/* El sector 0 no se ha tocado */
+	W25Q_Verificar(W25Q_MARCA_S0, marca0, sizeof(marca0));
+	printf(COLOR_GREEN "WriteNoErase OK" COLOR_RESET "\r\n");
+}
+
 static void W25Q_TestErrores(void)
 {
 	const uint32_t cap = info.capacity_bytes;
@@ -507,6 +545,9 @@ static void W25Q_TestErrores(void)
 	W25Q_EXPECT(W25Q_Read(0xFFFFFFFFUL, rx, 2U), W25Q_INVALID_PARAM);
 	W25Q_EXPECT(W25Q_Write(cap, msgA, 1U), W25Q_INVALID_PARAM);
 	W25Q_EXPECT(W25Q_Write(cap - 4U, msgA, sizeof(rx)), W25Q_INVALID_PARAM);
+	W25Q_EXPECT(W25Q_WriteNoErase(0U, NULL, sizeof(rx)), W25Q_INVALID_PARAM);
+	W25Q_EXPECT(W25Q_WriteNoErase(cap, msgA, 1U), W25Q_INVALID_PARAM);
+	W25Q_EXPECT(W25Q_WriteNoErase(cap - 4U, msgA, sizeof(rx)), W25Q_INVALID_PARAM);
 	W25Q_EXPECT(W25Q_EraseSector4K(cap), W25Q_INVALID_PARAM);
 	for (uint32_t k = 0; k < sizeof(rx); k++)
 	{
@@ -519,6 +560,7 @@ static void W25Q_TestErrores(void)
 	/* -- Longitud 0: no hace nada y devuelve OK. Los últimos bytes sí son legibles -- */
 	W25Q_CHECK(W25Q_Read(cap, rx, 0U));
 	W25Q_CHECK(W25Q_Write(0U, msgA, 0U));
+	W25Q_CHECK(W25Q_WriteNoErase(0U, msgA, 0U));
 	W25Q_CHECK(W25Q_Read(cap - 4U, rx, 4U));
 
 	/* -- Init con handle o puerto NULL: se rechaza antes de tocar el estado, el driver
@@ -535,9 +577,20 @@ static void W25Q_TestReInit(void)
 	W25Q_Info_t i;
 	uint8_t rx[4];
 
-	/* -- Init sobre un driver ya inicializado: reset y detección de nuevo, mismo chip,
-	 *    y los datos de la Flash no se pierden con el reset -- */
+	/* -- Init sobre un driver ya inicializado: DeInit interno (Deep Power-Down), 0xAB lo
+	 *    despierta, reset y detección de nuevo. Mismo chip y los datos no se pierden -- */
 	printf(COLOR_YELLOW "[ReInit]" COLOR_RESET "\r\n");
+	W25Q_CHECK(W25Q_Init(&hspi1, W25_CS_GPIO_Port, W25_CS_Pin));
+	W25Q_CheckMismoChip();
+	W25Q_Verificar(W25Q_MARCA_S0, marca0, sizeof(marca0));
+
+	/* -- DeInit explícito: todo devuelve NOT_INITIALIZED, un segundo DeInit también.
+	 *    Init saca a la memoria del Deep Power-Down y los datos siguen ahí -- */
+	W25Q_CHECK(W25Q_DeInit());
+	W25Q_EXPECT(W25Q_DeInit(), W25Q_NOT_INITIALIZED);
+	W25Q_EXPECT(W25Q_GetInfo(&i), W25Q_NOT_INITIALIZED);
+	W25Q_EXPECT(W25Q_Read(0U, rx, sizeof(rx)), W25Q_NOT_INITIALIZED);
+	W25Q_EXPECT(W25Q_WriteNoErase(0U, msgA, sizeof(rx)), W25Q_NOT_INITIALIZED);
 	W25Q_CHECK(W25Q_Init(&hspi1, W25_CS_GPIO_Port, W25_CS_Pin));
 	W25Q_CheckMismoChip();
 	W25Q_Verificar(W25Q_MARCA_S0, marca0, sizeof(marca0));
