@@ -20,22 +20,40 @@ Este repositorio está dividido en cuatro secciones principales:
 |----------|---------|-------------|
 | [AHT10](./Librerias/AHT10/) | v1.0.0 | Sensor de temperatura y humedad (I2C) |
 | [ANSII_Codes](./Librerias/ANSII_Codes/) | v1.0.0 | Códigos de escape ANSI para formato de salida por terminal/UART |
+| [BME688](./Librerias/BME688/) | v1.0.0 | Sensor ambiental de gas, presión, temperatura y humedad (I2C) |
 | [BMP280](./Librerias/BMP280/) | v1.0.0 | Sensor de presión barométrica y temperatura (I2C) |
 | [CME6005](./Librerias/CME6005/) | v0.1.0 | Receptor de señal horaria WWVB / 60 kHz |
-| [DHT11](./Librerias/DHT11/) | v1.0.0 | Sensor de temperatura y humedad |
+| [DHT11](./Librerias/DHT11/) | v2.0.0 | Sensor de temperatura y humedad |
 | [DS3231 (RTC_Module)](./Librerias/DS3231\(RTC_Module\)/) | v2.1.0 | Módulo de reloj de tiempo real (RTC) |
 | [HC05](./Librerias/HC05/) | v0.1.0 | Módulo Bluetooth |
-| [ILI9341](./Librerias/ILI9341/) | v2.0.0 | Pantalla TFT LCD ILI9341 para STM32 en general |
-| [ILI9341_Disc1](./Librerias/ILI9341_Disc1/) | v1.4.0 | Pantalla TFT LCD ILI9341 para STM32F429-Discovery |
-| [MAX7219](./Librerias/MAX7219/) | v2.1.0 | Control de matrices de LEDs y displays de 7 segmentos |
+| [ILI9341](./Librerias/ILI9341/) | v2.0.1 | Pantalla TFT LCD ILI9341 para STM32 en general |
+| [ILI9341_Disc1](./Librerias/ILI9341_Disc1/) | v2.0.0 | Pantalla TFT LCD ILI9341 para STM32F429-Discovery |
+| [LIS3DH](./Librerias/LIS3DH/) | v1.0.0 | Acelerómetro de 3 ejes (I2C) |
+| [MAX7219](./Librerias/MAX7219/) | v3.0.0 | Control de matrices de LEDs y displays de 7 segmentos |
 | [MPU6050](./Librerias/MPU6050/) | v2.1.0 | Acelerómetro y giroscopio de 6 ejes |
-| [NEO_6M](./Librerias/NEO_6M/) | v1.1.0 | Módulo GPS NEO-6M |
-| [NV3007](./Librerias/NV3007/) | v0.1.0 | Pantalla TFT LCD NV3007 de 142x428 (SPI) |
-| [PWM_Module (PCA9685)](./Librerias/PCA9685/) | v2.1.0 | Módulo PWM de 16 canales por I2C |
+| [NEO_6M](./Librerias/NEO_6M/) | v2.0.0 | Módulo GPS NEO-6M |
+| [NV3007](./Librerias/NV3007/) | v1.0.1 | Pantalla TFT LCD NV3007 de 142x428 (SPI) |
+| [PN7160](./Librerias/PN7160/) | v1.0.0 | Controlador NFC PN7160/PN7161 (I2C/SPI) |
+| [PWM_Module (PCA9685)](./Librerias/PCA9685/) | v2.1.1 | Módulo PWM de 16 canales por I2C |
 | [Si7021](./Librerias/Si7021/) | v2.1.0 | Sensor de temperatura y humedad (I2C) |
 | [SSD1306](./Librerias/SSD1306/) | v2.1.0 | Pantalla OLED SSD1306 por I2C |
-| [SX1262](./Librerias/SX1262/) | v2.0.0 | Módulo de radiofrecuencia para LoRa y FSK |
+| [SSD1681](./Librerias/SSD1681/) | v1.0.0 | Pantalla e-paper SSD1680/SSD1681/SSD1683 (SPI) |
+| [SX1262](./Librerias/SX1262/) | v2.1.0 | Módulo de radiofrecuencia para LoRa y FSK |
 | [W25Q](./Librerias/W25Q/) | v1.0.0 | Memoria Flash NOR Winbond W25Qxx (SPI) |
+| [WS2812](./Librerias/WS2812/) | v1.0.0 | Tira de LEDs RGB direccionables WS2812/WS2812B (SPI) |
+
+---
+
+## **Proyectos Disponibles**
+
+| Proyecto | Versión | Plataforma | Descripción |
+|----------|---------|------------|-------------|
+| [3-band_Equalizer](./Projects/3-band_Equalizer/) | — | STM32F446 | Ecualizador de audio de 3 bandas con filtros FIR (ADC → DAC) |
+| [4DOF_RobotArm](./Projects/4DOF_RobotArm/) | — | STM32F411 | Brazo robótico KUKA de 4 GDL con cinemática directa e inversa |
+| [ClockWithMenu](./Projects/ClockWithMenu/) | — | STM32F103 | Reloj con menús, alarma y monitorización ambiental |
+| [KeypadWithAdvancedDisplay](./Projects/KeypadWithAdvancedDisplay/) | — | STM32F103 | Teclado matricial 4x4 con interfaz de terminal ANSI por UART |
+| [MorseTrainer](./Projects/MorseTrainer/) | v1.0.0 | STM32F411 | Entrenador de código Morse (método Koch + Farnsworth) con OLED y buzzer |
+| [UARTToMorseCode](./Projects/UARTToMorseCode/) | — | STM32F103 | Traductor de texto por UART a código Morse con LED y buzzer |
 
 ---
 
@@ -46,20 +64,25 @@ STM32/
 ├── Librerias/               # Librerías para periféricos y módulos externos
 │   ├── AHT10/               # Sensor de temperatura y humedad
 │   ├── ANSII_Codes/         # Códigos de escape ANSI
+│   ├── BME688/              # Sensor de gas, presión, temperatura y humedad
 │   ├── BMP280/              # Sensor de presión y temperatura
 │   ├── CME6005/             # Receptor de señal horaria WWVB/60 kHz
 │   ├── DHT11/               # Sensor de temperatura y humedad
 │   ├── DS3231(RTC_Module)/  # Módulo de reloj de tiempo real
 │   ├── HC05/                # Módulo bluetooth
 │   ├── ILI9341_Disc1/       # Pantalla TFT LCD para STM32F429-Discovery
+│   ├── LIS3DH/              # Acelerómetro de 3 ejes
 │   ├── MAX7219/             # Control de matrices de LEDs / 7 segmentos
 │   ├── MPU6050/             # Acelerómetro y giroscopio
 │   ├── NEO_6M/              # Módulo GPS
 │   ├── NV3007/              # Pantalla TFT LCD NV3007 de 142x428 por SPI
+│   ├── PN7160/              # Controlador NFC PN7160/PN7161 por I2C/SPI
 │   ├── PWM_Module/          # Módulo PWM PCA9685 de 16 canales por I2C
 │   ├── Si7021/              # Sensor de temperatura y humedad
+│   ├── SSD1681/             # Pantalla e-paper SSD1680/SSD1681/SSD1683 por SPI
 │   ├── SX1262/              # Módulo de radiofrecuencia LoRa
-│   └── W25Q/                # Memoria Flash NOR W25Qxx por SPI
+│   ├── W25Q/                # Memoria Flash NOR W25Qxx por SPI
+│   └── WS2812/              # Tira de LEDs RGB WS2812 por SPI
 │
 ├── ExamplesLibraries/       # Ejemplos prácticos de uso de las librerías
 │   ├── MAX7219_Example/
@@ -70,11 +93,12 @@ STM32/
 │   └── SX1262/
 │
 ├── Projects/                # Proyectos varios
-│   ├── 3-band_Equalizer/
-│   ├── 4DOF_RobotArm/
-│   ├── ClockWithMenu/
-│   ├── KeypadWithAdvancedDisplay/
-│   └── UARTToMorseCode/
+│   ├── 3-band_Equalizer/    # Ecualizador de audio de 3 bandas (FIR)
+│   ├── 4DOF_RobotArm/       # Brazo robótico KUKA de 4 GDL
+│   ├── ClockWithMenu/       # Reloj con menús y alarma
+│   ├── KeypadWithAdvancedDisplay/  # Teclado matricial con terminal ANSI
+│   ├── MorseTrainer/        # Entrenador de código Morse
+│   └── UARTToMorseCode/     # Traductor de UART a Morse
 │
 ├── PerifericosBasicos/      # Uso de periféricos básicos
 │   ├── ADC/
@@ -89,7 +113,8 @@ STM32/
 │   ├── ServomotorWithPWM/
 │   ├── StepperWithTimer/
 │   ├── TimerInterrupt/
-│   └── UART/
+│   ├── UART/
+│   └── USB-CDC/
 │
 ├── LICENSE.md               # Licencia del proyecto
 ├── README.md                # Este archivo
