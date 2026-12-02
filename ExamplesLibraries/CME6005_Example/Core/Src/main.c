@@ -39,7 +39,7 @@
 #define CME_SIM_CERO_MS     200U
 #define CME_SIM_UNO_MS      500U
 #define CME_SIM_MARCA_MS    800U
-#define CME_SIM_RUIDO_MS    30U        /**< < WWVB_PULSE_MIN_MS: la librería debe tomarlo como ruido */
+#define CME_SIM_RUIDO_MS    30U        /**< < CME6005_PULSE_MIN_MS: la librería debe tomarlo como ruido */
 
 /* -- Recepción real -- */
 #define CME_PRUEBA_SENAL    1          /**< 0 = omitir la prueba con señal real (sin cobertura WWVB) */
@@ -71,10 +71,10 @@ static volatile uint32_t cme_pulsos = 0;         /**< Pulsos completos vistos */
 /* Tramas simuladas: valores elegidos para que casi todos los bits de datos cambien entre sí.
  * C es A un minuto después y con UT1 negativa: prueba que la sincronía sigue tras una trama
  * descartada y los dos signos de UT1 */
-static const WWVB_Tiempo_t CME_SIM_A = { .minutos = 57, .horas = 23, .dia_del_anio = 366,
-	.anio = 28, .dst = 2, .anio_bisiesto = 1, .segundo_intercalar = 1, .correccion_uti = 7 };
-static const WWVB_Tiempo_t CME_SIM_C = { .minutos = 58, .horas = 23, .dia_del_anio = 366,
-	.anio = 28, .dst = 2, .anio_bisiesto = 1, .segundo_intercalar = 1, .correccion_uti = -3 };
+static const CME6005_Tiempo_t CME_SIM_A = { .minutos = 57, .horas = 23, .dia_del_anio = 366,
+	.anio = 28, .dst = 2, .anio_bisiesto = 1, .segundo_intercalar = 1, .correccion_ut1 = 7 };
+static const CME6005_Tiempo_t CME_SIM_C = { .minutos = 58, .horas = 23, .dia_del_anio = 366,
+	.anio = 28, .dst = 2, .anio_bisiesto = 1, .segundo_intercalar = 1, .correccion_ut1 = -3 };
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -83,17 +83,17 @@ static void MX_GPIO_Init(void);
 static void MX_USART1_UART_Init(void);
 /* USER CODE BEGIN PFP */
 static void CME_PonerBits(uint8_t* b, uint8_t pos, uint8_t valor, uint8_t n);
-static void CME_Codificar(const WWVB_Tiempo_t* t, uint8_t* b);
+static void CME_Codificar(const CME6005_Tiempo_t* t, uint8_t* b);
 static void CME_Pulso(uint32_t ms);
 static void CME_Enviar(const uint8_t* b, uint8_t desde, uint8_t hasta);
 static void CME_EnviarTrama(const uint8_t* b);
-static void CME_CheckIgual(const WWVB_Tiempo_t* a, const WWVB_Tiempo_t* b);
+static void CME_CheckIgual(const CME6005_Tiempo_t* a, const CME6005_Tiempo_t* b);
 static void CME_CheckSinTrama(void);
-static void CME_CheckRangos(const WWVB_Tiempo_t* t);
-static int32_t CME_MinutoDelAnio(const WWVB_Tiempo_t* t);
+static void CME_CheckRangos(const CME6005_Tiempo_t* t);
+static int32_t CME_MinutoDelAnio(const CME6005_Tiempo_t* t);
 static char CME_Simbolo(uint32_t ms);
-static uint32_t CME_EsperarTrama(WWVB_Tiempo_t* t);
-static void CME_Print(const WWVB_Tiempo_t* t);
+static uint32_t CME_EsperarTrama(CME6005_Tiempo_t* t);
+static void CME_Print(const CME6005_Tiempo_t* t);
 static void CME6005_TestSuite(void);
 static void CME6005_TestPreInit(void);
 static void CME6005_TestEncendido(void);
@@ -147,7 +147,7 @@ int main(void)
   HAL_NVIC_DisableIRQ(CME_NTC_EXTI_IRQn);
   CME6005_TestPreInit();
 
-  if (CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin, CME_NTC_GPIO_Port, CME_NTC_Pin) != CME6005_OK)
+  if (CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin) != CME6005_OK)
   {
 	  Error_Handler();
   }
@@ -167,7 +167,7 @@ int main(void)
   {
 #if CME_PRUEBA_SENAL
 	  /* -- Reloj: imprime cada trama válida que llega (una por minuto con buena señal) -- */
-	  WWVB_Tiempo_t t;
+	  CME6005_Tiempo_t t;
 	  CME_EsperarTrama(&t);
 	  CME_CheckRangos(&t);
 	  CME_Print(&t);
@@ -354,12 +354,12 @@ static void CME_PonerBits(uint8_t* b, uint8_t pos, uint8_t valor, uint8_t n)
 
 /* Codificador WWVB independiente de la librería (formato NIST): genera la trama que el
  * receptor entregaría para el tiempo 't' */
-static void CME_Codificar(const WWVB_Tiempo_t* t, uint8_t* b)
+static void CME_Codificar(const CME6005_Tiempo_t* t, uint8_t* b)
 {
 	static const uint8_t marcas[] = {0, 9, 19, 29, 39, 49, 59};
-	const uint8_t uti = (uint8_t)((t->correccion_uti < 0) ? -t->correccion_uti : t->correccion_uti);
+	const uint8_t ut1 = (uint8_t)((t->correccion_ut1 < 0) ? -t->correccion_ut1 : t->correccion_ut1);
 
-	memset(b, 0, WWVB_FRAME_BITS);
+	memset(b, 0, CME6005_FRAME_BITS);
 	for (uint8_t i = 0; i < sizeof(marcas); i++)
 	{
 		b[marcas[i]] = CME_MARCA;
@@ -371,8 +371,8 @@ static void CME_Codificar(const WWVB_Tiempo_t* t, uint8_t* b)
 	CME_PonerBits(b, 22, (uint8_t)(t->dia_del_anio / 100U), 2);
 	CME_PonerBits(b, 25, (uint8_t)((t->dia_del_anio / 10U) % 10U), 4);
 	CME_PonerBits(b, 30, (uint8_t)(t->dia_del_anio % 10U), 4);
-	CME_PonerBits(b, 36, (t->correccion_uti >= 0) ? 0x5U : 0x2U, 3);   /* Signo: +,-,+ */
-	CME_PonerBits(b, 40, uti, 4);
+	CME_PonerBits(b, 36, (t->correccion_ut1 >= 0) ? 0x5U : 0x2U, 3);   /* Signo: +,-,+ */
+	CME_PonerBits(b, 40, ut1, 4);
 	CME_PonerBits(b, 45, t->anio / 10U, 4);
 	CME_PonerBits(b, 50, t->anio % 10U, 4);
 	b[55] = t->anio_bisiesto;
@@ -405,15 +405,15 @@ static void CME_EnviarTrama(const uint8_t* b)
 {
 	printf("Enviando trama simulada (~25 s)...\r\n");
 	CME_Pulso(CME_SIM_MARCA_MS);
-	CME_Enviar(b, 0, WWVB_FRAME_BITS);
+	CME_Enviar(b, 0, CME6005_FRAME_BITS);
 }
 
 /* Campo a campo: memcmp compararía también el relleno de la estructura */
-static void CME_CheckIgual(const WWVB_Tiempo_t* a, const WWVB_Tiempo_t* b)
+static void CME_CheckIgual(const CME6005_Tiempo_t* a, const CME6005_Tiempo_t* b)
 {
 	if (a->minutos != b->minutos || a->horas != b->horas || a->dia_del_anio != b->dia_del_anio ||
 		a->anio != b->anio || a->dst != b->dst || a->anio_bisiesto != b->anio_bisiesto ||
-		a->segundo_intercalar != b->segundo_intercalar || a->correccion_uti != b->correccion_uti)
+		a->segundo_intercalar != b->segundo_intercalar || a->correccion_ut1 != b->correccion_ut1)
 	{
 		Error_Handler();
 	}
@@ -422,7 +422,7 @@ static void CME_CheckIgual(const WWVB_Tiempo_t* a, const WWVB_Tiempo_t* b)
 /* No debe haber trama: ni lista ni descartada */
 static void CME_CheckSinTrama(void)
 {
-	WWVB_Tiempo_t t;
+	CME6005_Tiempo_t t;
 
 	if (CME6005_IsFrameReady() != 0U)
 	{
@@ -432,10 +432,10 @@ static void CME_CheckSinTrama(void)
 }
 
 /* Rangos de una trama real (2000-2099: bisiesto si el año es múltiplo de 4) */
-static void CME_CheckRangos(const WWVB_Tiempo_t* t)
+static void CME_CheckRangos(const CME6005_Tiempo_t* t)
 {
 	if (t->minutos > 59U || t->horas > 23U || t->dia_del_anio < 1U || t->dia_del_anio > 366U ||
-		t->anio > 99U || t->dst > 3U || t->correccion_uti < -9 || t->correccion_uti > 9 ||
+		t->anio > 99U || t->dst > 3U || t->correccion_ut1 < -9 || t->correccion_ut1 > 9 ||
 		t->segundo_intercalar > 1U || t->anio_bisiesto != ((t->anio % 4U) == 0U) ||
 		(t->dia_del_anio == 366U && !t->anio_bisiesto))
 	{
@@ -443,7 +443,7 @@ static void CME_CheckRangos(const WWVB_Tiempo_t* t)
 	}
 }
 
-static int32_t CME_MinutoDelAnio(const WWVB_Tiempo_t* t)
+static int32_t CME_MinutoDelAnio(const CME6005_Tiempo_t* t)
 {
 	return ((int32_t)t->dia_del_anio - 1) * 1440 + (int32_t)t->horas * 60 + t->minutos;
 }
@@ -451,20 +451,20 @@ static int32_t CME_MinutoDelAnio(const WWVB_Tiempo_t* t)
 /* Misma clasificación que la librería, con sus umbrales calibrables del .h */
 static char CME_Simbolo(uint32_t ms)
 {
-	if (ms < WWVB_PULSE_MIN_MS || ms > WWVB_PULSE_MAX_MS)
+	if (ms < CME6005_PULSE_MIN_MS || ms > CME6005_PULSE_MAX_MS)
 	{
 		return '?';
 	}
-	if (ms < WWVB_BIT0_THRESHOLD_MS)
+	if (ms < CME6005_BIT0_THRESHOLD_MS)
 	{
 		return '0';
 	}
-	return (ms < WWVB_BIT1_THRESHOLD_MS) ? '1' : 'M';
+	return (ms < CME6005_BIT1_THRESHOLD_MS) ? '1' : 'M';
 }
 
 /* Espera una trama real imprimiendo cada pulso (0, 1, M, ? = ruido); dos M seguidas abren línea
  * nueva, así cada línea es un minuto. Devuelve el tick en que llegó; timeout = prueba fallida */
-static uint32_t CME_EsperarTrama(WWVB_Tiempo_t* t)
+static uint32_t CME_EsperarTrama(CME6005_Tiempo_t* t)
 {
 	const uint32_t t0 = HAL_GetTick();
 	uint32_t vistos = cme_pulsos;
@@ -517,9 +517,9 @@ static uint32_t CME_EsperarTrama(WWVB_Tiempo_t* t)
 	}
 }
 
-static void CME_Print(const WWVB_Tiempo_t* t)
+static void CME_Print(const CME6005_Tiempo_t* t)
 {
-	const int8_t u = t->correccion_uti;
+	const int8_t u = t->correccion_ut1;
 
 	printf("20%02u  dia %03u  %02u:%02u UTC  UT1 %c0.%u s  bisiesto=%u  LSW=%u  DST=%u%u\r\n",
 		   t->anio, t->dia_del_anio, t->horas, t->minutos, (u < 0) ? '-' : '+',
@@ -551,15 +551,16 @@ static void CME6005_TestSuite(void)
 
 static void CME6005_TestPreInit(void)
 {
-	WWVB_Tiempo_t t;
+	CME6005_Tiempo_t t;
 
 	/* -- Antes de Init todo devuelve NOT_INITIALIZED sin tocar PON (CubeMX lo deja en HIGH: apagado)
 	 *    y los callbacks se ignoran -- */
+	CME_EXPECT(CME6005_DeInit(), CME6005_NOT_INITIALIZED);
 	CME_EXPECT(CME6005_PowerOn(), CME6005_NOT_INITIALIZED);
 	CME_EXPECT(CME6005_PowerDown(), CME6005_NOT_INITIALIZED);
 	CME_EXPECT(CME6005_Reset(), CME6005_NOT_INITIALIZED);
 	CME_EXPECT(CME6005_GetTime(&t), CME6005_NOT_INITIALIZED);
-	CME_EXPECT(CME6005_GetTime(NULL), CME6005_NOT_INITIALIZED);
+	CME_EXPECT(CME6005_GetTime(NULL), CME6005_INVALID_PARAM);   /* Parámetros antes que Init */
 	CME_Pulso(CME_SIM_MARCA_MS);
 	if (CME6005_IsFrameReady() != 0U)
 	{
@@ -591,11 +592,14 @@ static void CME6005_TestEncendido(void)
 
 static void CME6005_TestErrores(void)
 {
-	/* -- Init con puerto NULL: ERROR sin tocar la configuración ni PON (el módulo sigue encendido) -- */
+	/* -- Init con puerto NULL: INVALID_PARAM sin tocar la configuración ni PON (el módulo sigue
+	 *    encendido: no se llega al re-Init) -- */
 	printf(COLOR_YELLOW "[Errores]" COLOR_RESET "\r\n");
-	CME_EXPECT(CME6005_Init(NULL, CME_PON_Pin, CME_NTC_GPIO_Port, CME_NTC_Pin), CME6005_ERROR);
-	CME_EXPECT(CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin, NULL, CME_NTC_Pin), CME6005_ERROR);
+	CME_EXPECT(CME6005_Init(NULL, CME_PON_Pin), CME6005_INVALID_PARAM);
 	CME_PON(GPIO_PIN_RESET);
+
+	/* -- GetTime(NULL) ya inicializado: INVALID_PARAM -- */
+	CME_EXPECT(CME6005_GetTime(NULL), CME6005_INVALID_PARAM);
 
 	/* El driver conserva los pines anteriores */
 	CME_CHECK(CME6005_PowerDown());
@@ -607,8 +611,8 @@ static void CME6005_TestErrores(void)
 
 static void CME6005_TestDecodificacion(void)
 {
-	uint8_t b[WWVB_FRAME_BITS];
-	WWVB_Tiempo_t t;
+	uint8_t b[CME6005_FRAME_BITS];
+	CME6005_Tiempo_t t;
 
 	/* -- Trama A: sincroniza con 59+P0, queda lista al bit 59 y se decodifica igual a lo enviado.
 	 *    GetTime la consume: la segunda llamada ya no tiene trama -- */
@@ -631,7 +635,7 @@ static void CME6005_TestDecodificacion(void)
 	CME_Codificar(&CME_SIM_A, b);
 	CME_PonerBits(b, 5, 0xFU, 4);
 	printf("Enviando trama simulada (~25 s)...\r\n");
-	CME_Enviar(b, 0, WWVB_FRAME_BITS);
+	CME_Enviar(b, 0, CME6005_FRAME_BITS);
 	if (CME6005_IsFrameReady() != 0U)
 	{
 		Error_Handler();
@@ -642,7 +646,7 @@ static void CME6005_TestDecodificacion(void)
 	/* -- Trama C (A + 1 min, UT1 negativa): la sincronía sobrevive a la trama descartada -- */
 	CME_Codificar(&CME_SIM_C, b);
 	printf("Enviando trama simulada (~25 s)...\r\n");
-	CME_Enviar(b, 0, WWVB_FRAME_BITS);
+	CME_Enviar(b, 0, CME6005_FRAME_BITS);
 	CME_CHECK(CME6005_GetTime(&t));
 	CME_CheckIgual(&t, &CME_SIM_C);
 	CME_Print(&t);
@@ -651,20 +655,20 @@ static void CME6005_TestDecodificacion(void)
 
 static void CME6005_TestResync(void)
 {
-	uint8_t b[WWVB_FRAME_BITS];
+	uint8_t b[CME6005_FRAME_BITS];
 
 	/* -- Cada perturbación a mitad de trama debe tirarla: aunque luego llegue el resto de la
 	 *    trama, no se entrega nada (los marcadores sueltos no bastan para re-sincronizar) -- */
 	printf(COLOR_YELLOW "[Resync]" COLOR_RESET "\r\n");
 
-	/* Pulso de ruido (< WWVB_PULSE_MIN_MS) */
+	/* Pulso de ruido (< CME6005_PULSE_MIN_MS) */
 	printf("Ruido...\r\n");
 	CME_CHECK(CME6005_Reset());
 	CME_Codificar(&CME_SIM_A, b);
 	CME_Pulso(CME_SIM_MARCA_MS);
 	CME_Enviar(b, 0, 20);
 	CME_Pulso(CME_SIM_RUIDO_MS);
-	CME_Enviar(b, 20, WWVB_FRAME_BITS);
+	CME_Enviar(b, 20, CME6005_FRAME_BITS);
 	CME_CheckSinTrama();
 
 	/* Marcador en posición de datos */
@@ -689,14 +693,14 @@ static void CME6005_TestResync(void)
 	CME_Pulso(CME_SIM_MARCA_MS);
 	CME_Enviar(b, 0, 30);
 	CME_CHECK(CME6005_Reset());
-	CME_Enviar(b, 30, WWVB_FRAME_BITS);
+	CME_Enviar(b, 30, CME6005_FRAME_BITS);
 	CME_CheckSinTrama();
 	printf(COLOR_GREEN "Resync OK" COLOR_RESET "\r\n");
 }
 
 static void CME6005_TestApagado(void)
 {
-	uint8_t b[WWVB_FRAME_BITS];
+	uint8_t b[CME6005_FRAME_BITS];
 
 	/* -- Apagado, la librería ignora los flancos: una trama completa no produce nada -- */
 	printf(COLOR_YELLOW "[Apagado]" COLOR_RESET "\r\n");
@@ -706,10 +710,25 @@ static void CME6005_TestApagado(void)
 	CME_EnviarTrama(b);
 	CME_CheckSinTrama();
 
-	/* -- Re-Init (no hay DeInit): vuelve a dejar el módulo apagado y se puede encender -- */
+	/* -- Re-Init: desinicializa primero, deja el módulo apagado y se puede encender -- */
 	CME_CHECK(CME6005_PowerOn());
-	CME_CHECK(CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin, CME_NTC_GPIO_Port, CME_NTC_Pin));
+	CME_CHECK(CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin));
 	CME_PON(GPIO_PIN_SET);
+	CME_CHECK(CME6005_PowerOn());
+	CME_PON(GPIO_PIN_RESET);
+
+	/* -- DeInit: apaga el módulo, ignora los flancos y todo vuelve a NOT_INITIALIZED.
+	 *    Un segundo DeInit también. Init lo deja funcionando de nuevo -- */
+	CME_CHECK(CME6005_DeInit());
+	CME_PON(GPIO_PIN_SET);
+	CME_EnviarTrama(b);
+	if (CME6005_IsFrameReady() != 0U)
+	{
+		Error_Handler();
+	}
+	CME_EXPECT(CME6005_PowerOn(), CME6005_NOT_INITIALIZED);
+	CME_EXPECT(CME6005_DeInit(), CME6005_NOT_INITIALIZED);
+	CME_CHECK(CME6005_Init(CME_PON_GPIO_Port, CME_PON_Pin));
 	CME_CHECK(CME6005_PowerOn());
 	CME_PON(GPIO_PIN_RESET);
 	printf(COLOR_GREEN "Apagado OK" COLOR_RESET "\r\n");
@@ -717,7 +736,7 @@ static void CME6005_TestApagado(void)
 
 static void CME6005_TestRecepcion(void)
 {
-	WWVB_Tiempo_t t1, t2;
+	CME6005_Tiempo_t t1, t2;
 
 	/* -- Señal real: dos tramas con valores en rango, y la diferencia entre ellas igual a los
 	 *    minutos transcurridos en el MCU (se pueden perder minutos por ruido, no inventarlos) -- */
