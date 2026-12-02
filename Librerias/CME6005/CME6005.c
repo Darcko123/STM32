@@ -4,104 +4,133 @@
  * @brief Implementación del driver para decodificación WWVB con el CME6005.
  *
  * @author Daniel Ruiz
- * @date   Abril 20, 2026
- * @version 1.0.0
+ * @date   Diciembre 02, 2026
+ * @version 2.0.0
  */
 
 #include "CME6005.h"
 #include <string.h>
 
 // ============================================================================
-// DEFINICIONES INTERNAS
+// MACROS PRIVADAS
 // ============================================================================
 
-/** @brief Valor que indica un tipo de bit "0" (pulso ~200 ms). */
-#define BIT_CERO 0U
+#define CME6005_BIT_CERO        0U      /**< Pulso ~200 ms */
+#define CME6005_BIT_UNO         1U      /**< Pulso ~500 ms */
+#define CME6005_BIT_MARCADOR    2U      /**< Pulso ~800 ms (marcador de posición) */
+#define CME6005_BIT_INVALIDO    3U      /**< Pulso fuera de [CME6005_PULSE_MIN_MS, CME6005_PULSE_MAX_MS] */
 
-/** @brief Valor que indica un tipo de bit "1" (pulso ~500 ms). */
-#define BIT_UNO 1U
-
-/** @brief Valor que indica un marcador de posición (pulso ~800 ms). */
-#define BIT_MARCADOR 2U
+// ============================================================================
+// ENUMERACIONES PRIVADAS
+// ============================================================================
 
 /**
- * @brief Posiciones de los marcadores de posición dentro de la trama WWVB.
- *        P0=0, P1=9, P2=19, P3=29, P4=39, P5=49.
- *        El segundo 59 es el marcador de referencia de trama (no lleva datos).
+ * @brief Estados de la máquina de estados del decodificador WWVB.
  */
-static const uint8_t POSICIONES_MARCADOR[] = {0U, 9U, 19U, 29U, 39U, 49U, 59U};
-#define NUM_MARCADORES                                                         \
-		(sizeof(POSICIONES_MARCADOR) / sizeof(POSICIONES_MARCADOR[0]))
+typedef enum {
+    CME6005_STATE_POWER_DOWN = 0,   /**< Receptor apagado (PON = HIGH) */
+    CME6005_STATE_SYNCING    = 1,   /**< Buscando dos marcadores 800 ms consecutivos */
+    CME6005_STATE_RECEIVING  = 2    /**< Recibiendo bits de la trama */
+} CME6005_State_t;
 
 // ============================================================================
 // VARIABLES PRIVADAS
 // ============================================================================
 
-static GPIO_TypeDef *PON_GPIO_Port = NULL;
-static uint16_t PON_GPIO_Pin = 0;
-static GPIO_TypeDef *NTCO_GPIO_Port = NULL;
-static uint16_t NTCO_GPIO_Pin = 0;
+/**
+ * @brief Posiciones de los marcadores dentro de la trama WWVB (NIST):
+ *        0 = referencia de trama (FRM), 9/19/29/39/49 = P1 - P5, 59 = P0.
+ */
+static const uint8_t CME6005_PosMarcador[] = {0U, 9U, 19U, 29U, 39U, 49U, 59U};
 
-static WWVB_State_t CME6005_estado = WWVB_STATE_POWER_DOWN;
-static uint8_t CME6005_trama[WWVB_FRAME_BITS];
-static uint8_t CME6005_bit_actual = 0;
-static uint32_t CME6005_inicio_pulso = 0;
-static uint8_t CME6005_marcadores_consecutivos = 0;
-static WWVB_Tiempo_t CME6005_tiempo;
-static uint8_t CME6005_Initialized = 0;
+static GPIO_TypeDef*            CME6005_PON_Port        = NULL;     /**< Puerto GPIO del pin PON */
+static uint16_t                 CME6005_PON_Pin         = 0U;       /**< Pin GPIO de PON */
+static volatile CME6005_State_t CME6005_estado          = CME6005_STATE_POWER_DOWN; /**< Compartido ISR ↔ main */
+static uint8_t                  CME6005_trama[CME6005_FRAME_BITS];  /**< Bits recibidos de la trama en curso */
+static uint8_t                  CME6005_bit_actual      = 0U;       /**< Posición del siguiente bit (0 - 59) */
+static uint32_t                 CME6005_inicio_pulso    = 0U;       /**< Tick del último flanco de subida */
+static uint8_t                  CME6005_marcadores      = 0U;       /**< Marcadores consecutivos vistos en SYNCING */
+static CME6005_Tiempo_t         CME6005_tiempo;                     /**< Última trama válida decodificada */
+static volatile uint8_t         CME6005_trama_lista     = 0U;       /**< La escribe la ISR, la lee main */
+static volatile uint8_t         CME6005_trama_error     = 0U;       /**< Última trama descartada por rangos */
+static uint8_t                  CME6005_Initialized     = 0U;       /**< Bandera para verificar si el módulo está inicializado */
 
 // ============================================================================
-// FUNCIONES PRIVADAS (IMPLEMENTACIÓN)
+// FUNCIONES PRIVADAS
 // ============================================================================
 
 /**
  * @brief Clasifica un pulso de NTCO según su duración.
  *
  * @param duracion_ms Duración medida en milisegundos.
- * @return BIT_CERO, BIT_UNO o BIT_MARCADOR.
+ *
+ * @return CME6005_BIT_CERO, _UNO, _MARCADOR o _INVALIDO.
  */
-static uint8_t clasificar_pulso(uint32_t duracion_ms)
+static uint8_t cme6005_ClasificarPulso(uint32_t duracion_ms)
 {
-	if (duracion_ms < WWVB_BIT0_THRESHOLD_MS)
-	{
-		return BIT_CERO;
-	}
-	else if (duracion_ms < WWVB_BIT1_THRESHOLD_MS)
-	{
-		return BIT_UNO;
-	}
-	else
-	{
-		return BIT_MARCADOR;
-	}
+    if ((duracion_ms < CME6005_PULSE_MIN_MS) || (duracion_ms > CME6005_PULSE_MAX_MS))
+    {
+        return CME6005_BIT_INVALIDO;
+    }
+    if (duracion_ms < CME6005_BIT0_THRESHOLD_MS) { return CME6005_BIT_CERO; }
+    if (duracion_ms < CME6005_BIT1_THRESHOLD_MS) { return CME6005_BIT_UNO;  }
+
+    return CME6005_BIT_MARCADOR;
 }
 
 /**
- * @brief Indica si la posición dada debe contener un marcador de posición.
+ * @brief Indica si la posición dada debe contener un marcador.
  *
  * @param pos Índice del bit (0 - 59).
+ *
  * @return 1 si es posición de marcador, 0 si no.
  */
-static uint8_t es_posicion_marcador(uint8_t pos)
+static uint8_t cme6005_EsPosicionMarcador(uint8_t pos)
 {
-	for (uint8_t i = 0U; i < NUM_MARCADORES; i++)
-	{
-		if (pos == POSICIONES_MARCADOR[i])
-		{
-			return 1U;
-		}
-	}
-	return 0U;
+    for (uint8_t i = 0U; i < sizeof(CME6005_PosMarcador); i++)
+    {
+        if (pos == CME6005_PosMarcador[i]) { return 1U; }
+    }
+    return 0U;
+}
+
+/**
+ * @brief Convierte 4 bits consecutivos (pesos 8,4,2,1) en un dígito BCD.
+ *
+ * @param b Puntero al primer bit (el de peso 8).
+ *
+ * @return Valor 0 - 15; > 9 indica un dígito BCD inválido.
+ */
+static uint8_t cme6005_Bcd4(const uint8_t* b)
+{
+    return (uint8_t)(b[0] * 8U + b[1] * 4U + b[2] * 2U + b[3]);
+}
+
+/**
+ * @brief Descarta la trama en curso y vuelve a buscar sincronía.
+ *
+ * No toca las banderas de trama lista/descartada: una trama ya decodificada
+ * sigue disponible para CME6005_GetTime().
+ */
+static void cme6005_Resincronizar(void)
+{
+    CME6005_estado      = CME6005_STATE_SYNCING;
+    CME6005_bit_actual  = 0U;
+    CME6005_marcadores  = 0U;
+    memset(CME6005_trama, 0, sizeof(CME6005_trama));
 }
 
 /**
  * @brief Decodifica la trama WWVB almacenada en CME6005_trama[].
  *
+ *        Solo actualiza CME6005_tiempo si todos los dígitos BCD son <= 9 y
+ *        minutos <= 59, horas <= 23 y día del año en 1 - 366.
+ *
  *        Formato de trama WWVB (NIST):
  *
  *        Bit  Peso      Campo
  *        ---  --------  -----
- *          0    -       Marcador P0
+ *          0    -       Marcador de referencia de trama (FRM)
  *        1-3  40,20,10  Minutos (decenas BCD)
  *          4    -       Sin uso
  *        5-8  8,4,2,1   Minutos (unidades BCD)
@@ -118,249 +147,324 @@ static uint8_t es_posicion_marcador(uint8_t pos)
  *         29    -       Marcador P3
  *       30-33  8,4,2,1  Día del año (unidades BCD)
  *       34-35   -       Sin uso
- *       36-38  +,-,-    Signo UTI (bit36='+', bit37='-')
+ *       36-38  +,-,+    Signo UT1 (bits 36 y 38 = '+', bit 37 = '-')
  *         39    -       Marcador P4
- *       40-43 0.8,0.4,0.2,0.1  Corrección UTI (en décimas de segundo)
+ *       40-43 0.8,0.4,0.2,0.1  Corrección UT1 (en décimas de segundo)
  *         44    -       Sin uso
  *       45-48 80,40,20,10  Año (decenas BCD)
  *         49    -       Marcador P5
  *       50-53  8,4,2,1  Año (unidades BCD)
- *         54    -       Indicador año bisiesto (LYI)
- *         55    -       Advertencia segundo intercalar (LSW)
- *       56-57   -       Bits DST (00=estándar, 10=verano, 01=termina hoy,
- *                                 11=comienza hoy)
- *         58    -       Sin uso
- *         59    -       Marcador de referencia de trama (FRM)
+ *         54    -       Sin uso
+ *         55    -       Indicador año bisiesto (LYI)
+ *         56    -       Advertencia segundo intercalar (LSW)
+ *       57-58   -       Bits DST (00 = estándar, 11 = verano, 10 = comienza hoy,
+ *                                 01 = termina hoy)
+ *         59    -       Marcador P0
+ *
+ * @return 1 si la trama es válida, 0 si se descartó.
  */
-static void decodificar_trama(void)
+static uint8_t cme6005_DecodificarTrama(void)
 {
-	const uint8_t *b = CME6005_trama;
-	WWVB_Tiempo_t *t = &CME6005_tiempo;
+    const uint8_t* b = CME6005_trama;
+    CME6005_Tiempo_t t;
 
-	/* ---- Minutos (bits 1-8) ---- */
-	t->minutos = (uint8_t)(b[1] * 40U + b[2] * 20U + b[3] * 10U + b[5] * 8U +
-			b[6] * 4U + b[7] * 2U + b[8]);
+    /* Dígitos de 4 bits: un bit volteado puede dar valores 10 - 15 */
+    uint8_t min_uni   = cme6005_Bcd4(&b[5]);
+    uint8_t hora_uni  = cme6005_Bcd4(&b[15]);
+    uint8_t dia_dec   = cme6005_Bcd4(&b[25]);
+    uint8_t dia_uni   = cme6005_Bcd4(&b[30]);
+    uint8_t valor_ut1 = cme6005_Bcd4(&b[40]);
+    uint8_t anio_dec  = cme6005_Bcd4(&b[45]);
+    uint8_t anio_uni  = cme6005_Bcd4(&b[50]);
 
-	/* ---- Horas (bits 12-18) ---- */
-	t->horas = (uint8_t)(b[12] * 20U + b[13] * 10U + b[15] * 8U + b[16] * 4U +
-			b[17] * 2U + b[18]);
+    if ((min_uni > 9U) || (hora_uni > 9U) || (dia_dec > 9U) || (dia_uni > 9U) ||
+        (valor_ut1 > 9U) || (anio_dec > 9U) || (anio_uni > 9U))
+    {
+        return 0U;
+    }
 
-	/* ---- Día del año (bits 22-33) ---- */
-	t->dia_del_anio = (uint16_t)(b[22] * 200U + b[23] * 100U + b[25] * 80U +
-			b[26] * 40U + b[27] * 20U + b[28] * 10U +
-			b[30] * 8U + b[31] * 4U + b[32] * 2U + b[33]);
+    /* ---- Minutos (bits 1-8) ---- */
+    t.minutos = (uint8_t)((b[1] * 4U + b[2] * 2U + b[3]) * 10U + min_uni);
 
-	/* ---- Año (bits 45-53) ---- */
-	t->anio = (uint8_t)(b[45] * 80U + b[46] * 40U + b[47] * 20U + b[48] * 10U +
-			b[50] * 8U + b[51] * 4U + b[52] * 2U + b[53]);
+    /* ---- Horas (bits 12-18) ---- */
+    t.horas = (uint8_t)((b[12] * 2U + b[13]) * 10U + hora_uni);
 
-	/* ---- Corrección UTI (bits 36-43) ---- */
-	int8_t signo_uti = (b[36] == BIT_UNO) ? 1 : -1;
-	uint8_t valor_uti = (uint8_t)(b[40] * 8U + b[41] * 4U + b[42] * 2U + b[43]);
-	t->correccion_uti = signo_uti * (int8_t)valor_uti;
+    /* ---- Día del año (bits 22-33) ---- */
+    t.dia_del_anio = (uint16_t)((b[22] * 2U + b[23]) * 100U + dia_dec * 10U + dia_uni);
 
-	/* ---- Indicadores (bits 54-57) ---- */
-	t->anio_bisiesto = b[54];
-	t->segundo_intercalar = b[55];
-	t->dst = (uint8_t)((b[56] << 1U) | b[57]);
+    /* Las decenas de 3 y 2 bits se acotan con el rango del campo completo */
+    if ((t.minutos > 59U) || (t.horas > 23U) ||
+        (t.dia_del_anio < 1U) || (t.dia_del_anio > 366U))
+    {
+        return 0U;
+    }
+
+    /* ---- Año (bits 45-53) ---- */
+    t.anio = (uint8_t)(anio_dec * 10U + anio_uni);
+
+    /* ---- Corrección UT1 (bits 36-43) ---- */
+    int8_t signo_ut1 = (b[36] == CME6005_BIT_UNO) ? 1 : -1;
+    t.correccion_ut1 = (int8_t)(signo_ut1 * (int8_t)valor_ut1);
+
+    /* ---- Indicadores (bits 55-58) ---- */
+    t.anio_bisiesto      = b[55];
+    t.segundo_intercalar = b[56];
+    t.dst = (uint8_t)((b[57] << 1U) | b[58]);
+
+    CME6005_tiempo = t;
+    return 1U;
 }
 
 // ============================================================================
 // FUNCIONES PÚBLICAS
 // ============================================================================
 
-CME6005_Status_t CME6005_Init(GPIO_TypeDef* pon_port,  uint16_t pon_pin,
-		                          GPIO_TypeDef* ntco_port, uint16_t ntco_pin)
+/**
+ * @brief Inicializa el módulo CME6005.
+ *
+ * @param pon_port Puerto GPIO conectado a PON.
+ * @param pon_pin  Pin GPIO conectado a PON.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
+CME6005_Status_t CME6005_Init(GPIO_TypeDef* pon_port, uint16_t pon_pin)
 {
-	if (pon_port == NULL || ntco_port == NULL)
-	{
-		return CME6005_ERROR;
-	}
+    if (pon_port == NULL) { return CME6005_INVALID_PARAM; }
 
-	PON_GPIO_Port = pon_port;
-	PON_GPIO_Pin = pon_pin;
-	NTCO_GPIO_Port = ntco_port;
-	NTCO_GPIO_Pin = ntco_pin;
+    // Re-Init: limpiar estado anterior. Se ignora a propósito: solo puede
+    // devolver NOT_INITIALIZED, y aquí sabemos que sí lo está.
+    if (CME6005_Initialized)
+    {
+        (void)CME6005_DeInit();
+    }
 
-	CME6005_estado = WWVB_STATE_POWER_DOWN;
+    CME6005_PON_Port = pon_port;
+    CME6005_PON_Pin  = pon_pin;
+    CME6005_estado   = CME6005_STATE_POWER_DOWN;
 
-	/* Asegurar que el módulo inicie apagado */
-	HAL_GPIO_WritePin(PON_GPIO_Port, PON_GPIO_Pin, GPIO_PIN_SET);
+    // Asegurar que el módulo inicie apagado
+    HAL_GPIO_WritePin(CME6005_PON_Port, CME6005_PON_Pin, GPIO_PIN_SET);
 
-  CME6005_Initialized = 1;
-	return CME6005_OK;
+    CME6005_Initialized = 1U;
+
+    return CME6005_OK;
 }
 
+/**
+ * @brief Desinicializa el módulo CME6005.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
+CME6005_Status_t CME6005_DeInit(void)
+{
+    if (CME6005_Initialized != 1U) { return CME6005_NOT_INITIALIZED; }
+
+    // Primero el estado: la ISR deja de procesar flancos
+    CME6005_estado = CME6005_STATE_POWER_DOWN;
+    HAL_GPIO_WritePin(CME6005_PON_Port, CME6005_PON_Pin, GPIO_PIN_SET);
+
+    CME6005_trama_lista = 0U;
+    CME6005_trama_error = 0U;
+    CME6005_PON_Port    = NULL;
+    CME6005_PON_Pin     = 0U;
+    CME6005_Initialized = 0U;
+
+    return CME6005_OK;
+}
+
+/**
+ * @brief Enciende el receptor e inicia la sincronización.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
 CME6005_Status_t CME6005_PowerOn(void)
 {
-	if (CME6005_Initialized != 1)
-	{
-		return CME6005_NOT_INITIALIZED;
-	}
+    if (CME6005_Initialized != 1U) { return CME6005_NOT_INITIALIZED; }
 
-	/* PON activo en LOW → enciende el receptor */
-	HAL_GPIO_WritePin(PON_GPIO_Port, PON_GPIO_Pin, GPIO_PIN_RESET);
+    // PON activo en LOW → enciende el receptor
+    HAL_GPIO_WritePin(CME6005_PON_Port, CME6005_PON_Pin, GPIO_PIN_RESET);
 
-	/* Esperar estabilización interna del CME6005 (típico 0.5 s, máx 2 s) */
-	HAL_Delay(CME6005_POWER_ON_DELAY_MS);
+    // Esperar estabilización interna del CME6005 (típico 0.5 s, máx 2 s)
+    HAL_Delay(CME6005_POWER_ON_DELAY_MS);
 
-	CME6005_estado = WWVB_STATE_SYNCING;
-	CME6005_bit_actual = 0U;
-	CME6005_marcadores_consecutivos = 0U;
+    cme6005_Resincronizar();
+    CME6005_trama_lista = 0U;
+    CME6005_trama_error = 0U;
 
-	return CME6005_OK;
+    return CME6005_OK;
 }
 
+/**
+ * @brief Apaga el receptor.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
 CME6005_Status_t CME6005_PowerDown(void)
 {
-	if (CME6005_Initialized != 1)
-	{
-		return CME6005_NOT_INITIALIZED;
-	}
+    if (CME6005_Initialized != 1U) { return CME6005_NOT_INITIALIZED; }
 
-	/* PON en HIGH → modo Power Down (consumo <0.05 µA) */
-	HAL_GPIO_WritePin(PON_GPIO_Port, PON_GPIO_Pin, GPIO_PIN_SET);
-	CME6005_estado = WWVB_STATE_POWER_DOWN;
+    // PON en HIGH → modo Power Down (consumo < 0.05 µA)
+    HAL_GPIO_WritePin(CME6005_PON_Port, CME6005_PON_Pin, GPIO_PIN_SET);
+    CME6005_estado = CME6005_STATE_POWER_DOWN;
 
-	return CME6005_OK;
+    return CME6005_OK;
 }
 
+/**
+ * @brief Reinicia la sincronización sin apagar el receptor.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
 CME6005_Status_t CME6005_Reset(void)
 {
-	if (CME6005_Initialized != 1)
-	{
-		return CME6005_NOT_INITIALIZED;
-	}
+    if (CME6005_Initialized != 1U) { return CME6005_NOT_INITIALIZED; }
 
-	CME6005_estado = WWVB_STATE_SYNCING;
-	CME6005_bit_actual = 0U;
-	CME6005_marcadores_consecutivos = 0U;
-	memset(CME6005_trama, 0, sizeof(CME6005_trama));
+    cme6005_Resincronizar();
 
-	return CME6005_OK;
+    return CME6005_OK;
 }
 
+/**
+ * @brief Callback de flanco de subida de NTCO (portadora cae).
+ */
 void CME6005_NTCO_RisingEdgeCallback(void)
 {
-	if ((CME6005_Initialized != 1) || (CME6005_estado == WWVB_STATE_POWER_DOWN))
-	{
-		return;
-	}
+    if ((CME6005_Initialized != 1U) || (CME6005_estado == CME6005_STATE_POWER_DOWN)) { return; }
 
-	/*
-	 * Flanco de subida de NTCO = inicio del segundo WWVB.
-	 * La portadora del transmisor cae → el IC eleva NTCO.
-	 * Registrar el timestamp para medir la duración del pulso.
-	 */
-	CME6005_inicio_pulso = HAL_GetTick();
+    // Inicio del segundo WWVB: guardar el tick para medir la duración del pulso
+    CME6005_inicio_pulso = HAL_GetTick();
 }
 
+/**
+ * @brief Callback de flanco de bajada de NTCO (portadora se restaura).
+ */
 void CME6005_NTCO_FallingEdgeCallback(void)
 {
-	if (!CME6005_Initialized || CME6005_estado == WWVB_STATE_POWER_DOWN)
-	{
-		return;
-	}
+    if ((CME6005_Initialized != 1U) || (CME6005_estado == CME6005_STATE_POWER_DOWN)) { return; }
 
-	uint32_t duracion_ms = HAL_GetTick() - CME6005_inicio_pulso;
-	uint8_t tipo_bit = clasificar_pulso(duracion_ms);
+    uint32_t duracion_ms = HAL_GetTick() - CME6005_inicio_pulso;
+    uint8_t  tipo_bit    = cme6005_ClasificarPulso(duracion_ms);
 
-	switch (CME6005_estado)
-	{
-		case WWVB_STATE_SYNCING:
-			/* ---------------------------------------------------------- */
-			if (tipo_bit == BIT_MARCADOR)
-			{
-				CME6005_marcadores_consecutivos++;
+    switch (CME6005_estado)
+    {
+        case CME6005_STATE_SYNCING:
+            if (tipo_bit != CME6005_BIT_MARCADOR)
+            {
+                CME6005_marcadores = 0U;
+                break;
+            }
 
-				/*
-				 * Se requieren dos marcadores 800 ms seguidos:
-				 *   - Segundo 59: marcador de referencia de trama (FRM)
-				 *   - Segundo  0: marcador P0
-				 * Tras eso, el siguiente pulso corresponde al bit 1.
-				 */
-				if (CME6005_marcadores_consecutivos >= 2U)
-				{
-					CME6005_trama[0] = BIT_MARCADOR;
-					CME6005_bit_actual = 1U;
-					CME6005_marcadores_consecutivos = 0U;
-					CME6005_estado = WWVB_STATE_RECEIVING;
-				}
-			}
-			else
-			{
-				CME6005_marcadores_consecutivos = 0U;
-			}
-			break;
+            CME6005_marcadores++;
 
-			/* ---------------------------------------------------------- */
-		case WWVB_STATE_RECEIVING:
-			/* ---------------------------------------------------------- */
-			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
-			{
-				/* No debería ocurrir; reiniciar sincronización */
-				CME6005_Reset();
-				break;
-			}
+            /*
+             * Se requieren dos marcadores 800 ms seguidos:
+             *   - Segundo 59: marcador P0
+             *   - Segundo  0: marcador de referencia de trama (FRM)
+             * Tras eso, el siguiente pulso corresponde al bit 1.
+             */
+            if (CME6005_marcadores >= 2U)
+            {
+                CME6005_trama[0]   = CME6005_BIT_MARCADOR;
+                CME6005_bit_actual = 1U;
+                CME6005_marcadores = 0U;
+                CME6005_estado     = CME6005_STATE_RECEIVING;
+            }
+            break;
 
-			CME6005_trama[CME6005_bit_actual] = tipo_bit;
+        case CME6005_STATE_RECEIVING:
+            // Fuera de rango (no debería ocurrir) o ruido / timestamp viejo
+            if ((CME6005_bit_actual >= CME6005_FRAME_BITS) || (tipo_bit == CME6005_BIT_INVALIDO))
+            {
+                cme6005_Resincronizar();
+                break;
+            }
 
-			/* Validar marcadores en sus posiciones esperadas (P1-P5) */
-			if (es_posicion_marcador(CME6005_bit_actual))
-			{
-				if (tipo_bit != BIT_MARCADOR)
-				{
-					/* Marcador esperado pero llegó un bit de datos → error */
-					CME6005_Reset();
-					break;
-				}
-			}
+            // Marcador solo en sus posiciones y datos solo fuera de ellas
+            if (cme6005_EsPosicionMarcador(CME6005_bit_actual) != (tipo_bit == CME6005_BIT_MARCADOR))
+            {
+                cme6005_Resincronizar();
+                break;
+            }
 
-			CME6005_bit_actual++;
+            CME6005_trama[CME6005_bit_actual] = tipo_bit;
+            CME6005_bit_actual++;
 
-			if (CME6005_bit_actual >= WWVB_FRAME_BITS)
-			{
-				decodificar_trama();
-				CME6005_estado = WWVB_STATE_FRAME_READY;
-			}
-			break;
+            if (CME6005_bit_actual >= CME6005_FRAME_BITS)
+            {
+                /*
+                 * Seguir en RECEIVING: el siguiente pulso es el FRM de la trama
+                 * siguiente, que ya se valida como posición 0. Una trama fuera
+                 * de rango no rompe la sincronía (los marcadores fueron
+                 * correctos), solo se descarta.
+                 */
+                if (cme6005_DecodificarTrama())
+                {
+                    CME6005_trama_lista = 1U;
+                    CME6005_trama_error = 0U;
+                }
+                else
+                {
+                    CME6005_trama_error = 1U;
+                }
+                CME6005_bit_actual = 0U;
+            }
+            break;
 
-			/* ---------------------------------------------------------- */
-		default:
-			break;
-			/* ---------------------------------------------------------- */
-	}
+        default:
+            break;
+    }
 }
 
+/**
+ * @brief Indica si hay una trama decodificada disponible.
+ *
+ * @return 1 si hay trama lista, 0 en caso contrario.
+ */
 uint8_t CME6005_IsFrameReady(void)
 {
-	if (CME6005_Initialized != 1)
-	{
-		return 0U;
-	}
-	return (CME6005_estado == WWVB_STATE_FRAME_READY) ? 1U : 0U;
+    if (CME6005_Initialized != 1U) { return 0U; }
+
+    return CME6005_trama_lista;
 }
 
-CME6005_Status_t CME6005_GetTime(WWVB_Tiempo_t* tiempo_out)
+/**
+ * @brief Copia el tiempo decodificado y consume la trama.
+ *
+ * @param[out] tiempo Puntero a la estructura donde se copiará el tiempo.
+ *
+ * @return CME6005_Status_t Estado de la operación.
+ */
+CME6005_Status_t CME6005_GetTime(CME6005_Tiempo_t* tiempo)
 {
-	if (CME6005_Initialized != 1)
-	{
-		return CME6005_NOT_INITIALIZED;
-	}
+    if (tiempo == NULL)              { return CME6005_INVALID_PARAM;   }
+    if (CME6005_Initialized != 1U)   { return CME6005_NOT_INITIALIZED; }
 
-	if (CME6005_estado != WWVB_STATE_FRAME_READY)
-	{
-		return CME6005_NOT_READY;
-	}
+    CME6005_Status_t status = CME6005_OK;
 
-	if (tiempo_out != NULL)
-	{
-		memcpy(tiempo_out, &CME6005_tiempo, sizeof(WWVB_Tiempo_t));
-	}
+    /*
+     * Sección crítica: la ISR puede decodificar una trama nueva y sobrescribir
+     * CME6005_tiempo / las banderas mientras se leen. Se guarda PRIMASK para no
+     * rehabilitar interrupciones si el llamador ya las tenía deshabilitadas.
+     */
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
 
-	/* Preparar para la siguiente trama sin volver a buscar sincronía */
-	CME6005_bit_actual = 0U;
-	CME6005_estado = WWVB_STATE_SYNCING;
+    if (CME6005_trama_lista)
+    {
+        *tiempo = CME6005_tiempo;
+        CME6005_trama_lista = 0U;   // La recepción continúa en la ISR
+    }
+    else if (CME6005_trama_error)
+    {
+        CME6005_trama_error = 0U;   // Se reporta una sola vez por trama descartada
+        status = CME6005_FRAME_ERROR;
+    }
+    else
+    {
+        status = CME6005_NOT_READY;
+    }
 
-	return CME6005_OK;
+    __set_PRIMASK(primask);
+
+    return status;
 }
