@@ -136,10 +136,10 @@ int main(void)
 
   /* --- Inicialización del módulo SX1262 --- */
   status = SX1262_Init(&hspi1,
-                       NSS_GPIO_Port,  NSS_Pin,
-                       BUSY_GPIO_Port, BUSY_Pin,
-                       DIO_GPIO_Port,  DIO_Pin,
-                       RST_GPIO_Port,  RST_Pin
+                       SX_NSS_GPIO_Port,  SX_NSS_Pin,
+                       SX_BUSY_GPIO_Port, SX_BUSY_Pin,
+                       SX_DIO_GPIO_Port,  SX_DIO_Pin,
+                       SX_RST_GPIO_Port,  SX_RST_Pin
                       );
 
   if (status != SX1262_OK)
@@ -359,33 +359,33 @@ static void MX_GPIO_Init(void)
   __HAL_RCC_GPIOB_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
-  HAL_GPIO_WritePin(GPIOB, NSS_Pin|RST_Pin, GPIO_PIN_SET);
+  HAL_GPIO_WritePin(GPIOB, SX_NSS_Pin|SX_RST_Pin, GPIO_PIN_SET);
 
-  /*Configure GPIO pin : NSS_Pin */
-  GPIO_InitStruct.Pin = NSS_Pin;
+  /*Configure GPIO pin : SX_NSS_Pin */
+  GPIO_InitStruct.Pin = SX_NSS_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  HAL_GPIO_Init(NSS_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(SX_NSS_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : DIO_Pin */
-  GPIO_InitStruct.Pin = DIO_Pin;
+  /*Configure GPIO pin : SX_DIO_Pin */
+  GPIO_InitStruct.Pin = SX_DIO_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(DIO_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(SX_DIO_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : BUSY_Pin */
-  GPIO_InitStruct.Pin = BUSY_Pin;
+  /*Configure GPIO pin : SX_BUSY_Pin */
+  GPIO_InitStruct.Pin = SX_BUSY_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(BUSY_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(SX_BUSY_GPIO_Port, &GPIO_InitStruct);
 
-  /*Configure GPIO pin : RST_Pin */
-  GPIO_InitStruct.Pin = RST_Pin;
+  /*Configure GPIO pin : SX_RST_Pin */
+  GPIO_InitStruct.Pin = SX_RST_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
-  HAL_GPIO_Init(RST_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(SX_RST_GPIO_Port, &GPIO_InitStruct);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
