@@ -487,8 +487,8 @@ static void SX_TxMedido(uint8_t* data, uint8_t len)
 	SX_CheckToA(medido, esperado);
 }
 
-/* DIO1 (PF2) es una entrada simple, sin EXTI: el test hace de ISR, sondea DIO1 y llama
- * a SX1262_IRQ_Handler() igual que lo haría HAL_GPIO_EXTI_Callback() */
+/* DIO1 (PC14) tiene EXTI, pero sin HAL_GPIO_EXTI_Callback la ISR no hace nada: el test
+ * sondea DIO1 y llama a SX1262_IRQ_Handler() igual que lo haría HAL_GPIO_EXTI_Callback() */
 static bool SX_EsperarDio(uint32_t timeout_ms)
 {
 	const uint32_t t0 = HAL_GetTick();

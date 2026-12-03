@@ -203,7 +203,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  /* Sin EXTI en DIO1 (PF2): se sondea y se llama al manejador como haría la ISR */
+	  /* DIO1 (PC14) sin HAL_GPIO_EXTI_Callback: se sondea y se llama al manejador como haría la ISR */
 	  if (HAL_GPIO_ReadPin(SX_DIO_GPIO_Port, SX_DIO_Pin) == GPIO_PIN_SET)
 	  {
 		  SX1262_IRQ_Handler();
@@ -479,8 +479,8 @@ static uint32_t SX_ToA_ms(uint8_t len, const lora_config_t* c)
 	return (uint32_t)((((uint64_t)c->preamble_len + n_pl) * 4U + 17U) * tsym_us / 4000U);
 }
 
-/* DIO1 (PF2) es una entrada simple, sin EXTI: el test hace de ISR, sondea DIO1 y llama
- * a SX1262_IRQ_Handler() igual que lo haría HAL_GPIO_EXTI_Callback() */
+/* DIO1 (PC14) tiene EXTI, pero sin HAL_GPIO_EXTI_Callback la ISR no hace nada: el test
+ * sondea DIO1 y llama a SX1262_IRQ_Handler() igual que lo haría HAL_GPIO_EXTI_Callback() */
 static bool SX_EsperarDio(uint32_t timeout_ms)
 {
 	const uint32_t t0 = HAL_GetTick();
