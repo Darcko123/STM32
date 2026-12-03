@@ -915,6 +915,13 @@ SX1262_Status_t SX1262_Init(SPI_HandleTypeDef *hspi,
         return SX1262_INVALID_PARAM;
     }
 
+    // Re-Init: limpiar estado anterior. Se ignora a propósito: solo puede
+    // devolver NOT_INITIALIZED, y aquí sabemos que sí lo está.
+    if (SX1262_Initialized)
+    {
+        (void)SX1262_DeInit();
+    }
+
     // Almacenar configuración para uso en funciones posteriores
     SX1262_hspi = hspi;
     NSS_GPIO_Port = nss_port;
@@ -999,6 +1006,43 @@ SX1262_Status_t SX1262_Init(SPI_HandleTypeDef *hspi,
         SX1262_Initialized = 0;
         return st;
     }
+
+    return SX1262_OK;
+}
+
+/**
+ * @brief Desinicializa el módulo y lo deja en Sleep. Contrato en SX1262.h.
+ */
+SX1262_Status_t SX1262_DeInit(void)
+{
+    if (SX1262_Initialized != 1)
+    {
+        return SX1262_NOT_INITIALIZED;
+    }
+
+    // Best-effort: Standby cancela cualquier TX/RX en curso y Sleep en frío da el
+    // consumo mínimo. Si falla el SPI, se desinicializa igual.
+    (void)sx1262_Standby();
+    uint8_t sleep_config = SX126X_SLEEP_START_COLD;
+    (void)sx1262_WriteCommand(SX126X_CMD_SET_SLEEP, &sleep_config, 1);
+
+    // Primero los semáforos: el ISR de DIO1 deja de despachar a TX
+    SX1262_Initialized = 0;
+    SX1262_TxActive = 0;
+    SX1262_RxActive = 0;
+    SX1262_LoRa_TxDoneFlag = 0;
+    SX1262_LoRa_RxDoneFlag = 0;
+    SX1262_LastIrqStatus = 0;
+
+    SX1262_hspi = NULL;
+    NSS_GPIO_Port = NULL;
+    NSS_GPIO_Pin = 0;
+    BUSY_GPIO_Port = NULL;
+    BUSY_GPIO_Pin = 0;
+    DIO_GPIO_Port = NULL;
+    DIO_GPIO_Pin = 0;
+    RST_GPIO_Port = NULL;
+    RST_GPIO_Pin = 0;
 
     return SX1262_OK;
 }
@@ -2089,6 +2133,12 @@ SX1262_Status_t SX1262_SetSleep(uint8_t sleep_config)
  */
 SX1262_Status_t SX1262_Wakeup(void)
 {
+    // Pines a NULL antes de Init o tras DeInit: HAL_GPIO_WritePin(NULL) sería un HardFault
+    if (NSS_GPIO_Port == NULL || BUSY_GPIO_Port == NULL)
+    {
+        return SX1262_NOT_INITIALIZED;
+    }
+
     // Generar flanco de bajada y subida en NSS para despertar al chip
     HAL_GPIO_WritePin(NSS_GPIO_Port, NSS_GPIO_Pin, GPIO_PIN_RESET);
     HAL_Delay(1); // Pequeño retardo

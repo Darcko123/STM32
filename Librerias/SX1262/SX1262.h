@@ -378,6 +378,25 @@ SX1262_Status_t SX1262_Init(
 );
 
 /**
+ * @brief Desinicializa el módulo SX1262 y lo deja en Sleep de bajo consumo.
+ *
+ * @details Cancela cualquier TX/RX en curso (Standby RC), entra en Sleep con
+ *          arranque en frío (SX126X_SLEEP_START_COLD, consumo mínimo, se pierde
+ *          la configuración), limpia las banderas SX1262_LoRa_RxDoneFlag /
+ *          SX1262_LoRa_TxDoneFlag y olvida el handle SPI y los pines.
+ *          SX1262_Init() lo llama automáticamente si ya estaba inicializado y
+ *          vuelve a despertar el chip con un reset por hardware.
+ *
+ * @note Si el comando SPI de Sleep falla, el módulo se desinicializa igual.
+ *       Los pines GPIO y el EXTI de DIO1 no se reconfiguran: siguen a cargo de CubeMX.
+ *
+ * @return SX1262_Status_t
+ *         - SX1262_OK               si se desinicializó correctamente.
+ *         - SX1262_NOT_INITIALIZED  si el módulo no está inicializado.
+ */
+SX1262_Status_t SX1262_DeInit(void);
+
+/**
  * @brief Pone el módulo SX1262 en modo Sleep para consumo mínimo.
  *
  *        En este modo el chip consume el mínimo de corriente. Para despertarlo,
