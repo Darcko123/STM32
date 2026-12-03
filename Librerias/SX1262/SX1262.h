@@ -67,9 +67,9 @@
 #define SX126X_FSK_WHITENING_SEED    0x01FF
 
 // Modos de reposo (Sleep)
-#define SX126X_SLEEP_START_WARM               0x00  /**< Mantiene la configuración en retención */
-#define SX126X_SLEEP_START_COLD               0x01  /**< Pierde la configuración al despertar */
-#define SX126X_SLEEP_RTC_WAKEUP               0x04  /**< Permite despertar mediante el temporizador RTC */
+#define SX126X_SLEEP_START_WARM               0x04  /**< Mantiene la configuración en retención */
+#define SX126X_SLEEP_START_COLD               0x00  /**< Pierde la configuración al despertar */
+#define SX126X_SLEEP_RTC_WAKEUP               0x01  /**< Permite despertar mediante el temporizador RTC */
 
 // IRQ Flags
 #define SX126X_IRQ_TX_DONE                    (1 << 0)

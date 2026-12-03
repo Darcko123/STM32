@@ -1173,8 +1173,8 @@ SX1262_Status_t SX1262_SetSleep(uint8_t sleep_config);
 | `sleep_config` | `uint8_t` | Configuración del modo sleep (bit 0: Warm/Cold, bit 2: RTC wakeup) |
 
 **Valores recomendados:**
-- `SX126X_SLEEP_START_WARM` (0x00): Mantiene la configuración en la memoria de retención. Es el modo recomendado para poder operar rápidamente tras despertar.
-- `SX126X_SLEEP_START_COLD` (0x01): El chip se apaga completamente. Al despertar se debe re-inicializar o aplicar la configuración nuevamente.
+- `SX126X_SLEEP_START_WARM` (0x04): Mantiene la configuración en la memoria de retención. Es el modo recomendado para poder operar rápidamente tras despertar.
+- `SX126X_SLEEP_START_COLD` (0x00): El chip se apaga completamente. Al despertar se debe re-inicializar o aplicar la configuración nuevamente.
 
 #### `SX1262_Wakeup()` - Despertar del Modo Reposo
 
