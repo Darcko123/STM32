@@ -42,7 +42,8 @@
 /* -- Enlace de demostración: debe coincidir con SX1262_Transmiter -- */
 #define SX_PERIODO_TX_MS    5000U         /**< El transmisor envía un paquete cada 5 s */
 #define SX_ESPERA_MS        (2U * SX_PERIODO_TX_MS + 1000U)   /**< Admite perder un paquete */
-#define SX_INTENTOS         5U            /**< Paquetes ajenos/erróneos tolerados antes de fallar */
+#define SX_INTENTOS         12U           /**< Paquetes ajenos/erróneos tolerados antes de fallar: la suite
+                                               del transmisor emite hasta ~9 con la config del enlace */
 
 /* -- Tolerancias de la batería de pruebas (ajustables) -- */
 #define SX_PERIODO_TOL_PCT  5U            /**< Periodo medido frente al nominal (HSI de ambas placas) */
@@ -384,10 +385,10 @@ static void MX_GPIO_Init(void)
   /* USER CODE END MX_GPIO_Init_1 */
 
   /* GPIO Ports Clock Enable */
+  __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOF_CLK_ENABLE();
   __HAL_RCC_GPIOH_CLK_ENABLE();
   __HAL_RCC_GPIOA_CLK_ENABLE();
-  __HAL_RCC_GPIOC_CLK_ENABLE();
   __HAL_RCC_GPIOG_CLK_ENABLE();
 
   /*Configure GPIO pin Output Level */
@@ -401,7 +402,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : SX_DIO_Pin */
   GPIO_InitStruct.Pin = SX_DIO_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(SX_DIO_GPIO_Port, &GPIO_InitStruct);
 
@@ -431,6 +432,10 @@ static void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 
   /* USER CODE BEGIN MX_GPIO_Init_2 */
 
@@ -785,7 +790,7 @@ static void SX_TestCAD(void)
 	SX_ASSERT(!ocupado);
 
 	/* -- A mitad del siguiente paquete (periodo medido en [RecepcionIT], ToA calculado)
-	 *    el CAD debe detectar actividad. Margen de +/- ToA/2 (~230 ms) frente a la deriva -- */
+	 *    el CAD debe detectar actividad. Margen de +/- ToA/2 (~170 ms) frente a la deriva -- */
 	while ((HAL_GetTick() - t_rx) < periodo_ms - toa / 2U)
 	{
 	}

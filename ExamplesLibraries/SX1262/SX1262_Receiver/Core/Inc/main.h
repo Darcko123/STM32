@@ -57,9 +57,10 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define SX_DIO_Pin GPIO_PIN_2
-#define SX_DIO_GPIO_Port GPIOF
-#define SX_NSS_Pin GPIO_PIN_4
+#define SX_DIO_Pin GPIO_PIN_14
+#define SX_DIO_GPIO_Port GPIOC
+#define SX_DIO_EXTI_IRQn EXTI15_10_IRQn
+#define SX_NSS_Pin GPIO_PIN_6
 #define SX_NSS_GPIO_Port GPIOF
 #define SX_BUSY_Pin GPIO_PIN_3
 #define SX_BUSY_GPIO_Port GPIOA
