@@ -935,12 +935,8 @@ SX1262_Status_t SX1262_Init(SPI_HandleTypeDef *hspi,
     // Llamamos Wakeup explícitamente para emular la robustez de RadioLib
     SX1262_Wakeup();
 
-    // 1. Standby RC mode
+    // 1. Standby RC mode (el packet type LoRa lo fija SX1262_LoRa_ApplyConfig)
     st = st ? st : sx1262_Standby();
-
-    // 2. Set Packet Type (LORA)
-    buf[0] = SX126X_PACKET_TYPE_LORA;
-    st = st ? st : sx1262_WriteCommand(SX126X_CMD_SET_PACKET_TYPE, buf, 1);
 
     if (st != SX1262_OK)
     {
@@ -1393,6 +1389,12 @@ SX1262_Status_t SX1262_LoRa_ApplyConfig(const lora_config_t *config)
 
     // Modo Standby RC necesario para configurar
     st = st ? st : sx1262_Standby();
+
+    // --- 0. TIPO DE PAQUETE: LORA ---
+    // Debe ir antes de los demás comandos: tras SX1262_FSK_ApplyConfig() el chip
+    // sigue en GFSK y los parámetros LoRa se interpretarían como GFSK.
+    buf[0] = SX126X_PACKET_TYPE_LORA;
+    st = st ? st : sx1262_WriteCommand(SX126X_CMD_SET_PACKET_TYPE, buf, 1);
 
     // --- 1. FRECUENCIA ---
     uint32_t frf = (uint32_t)(((uint64_t)config->frequency * 16384ULL) / 15625ULL);
