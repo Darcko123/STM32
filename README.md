@@ -38,7 +38,7 @@ Este repositorio está dividido en cuatro secciones principales:
 | [Si7021](./Librerias/Si7021/) | v2.1.0 | Sensor de temperatura y humedad (I2C) |
 | [SSD1306](./Librerias/SSD1306/) | v2.1.0 | Pantalla OLED SSD1306 por I2C |
 | [SSD1681](./Librerias/SSD1681/) | v1.0.0 | Pantalla e-paper SSD1680/SSD1681/SSD1683 (SPI) |
-| [SX1262](./Librerias/SX1262/) | v2.1.0 | Módulo de radiofrecuencia para LoRa y FSK |
+| [SX1262](./Librerias/SX1262/) | v2.2.0 | Módulo de radiofrecuencia para LoRa y FSK |
 | [W25Q](./Librerias/W25Q/) | v1.0.0 | Memoria Flash NOR Winbond W25Qxx (SPI) |
 | [WS2812](./Librerias/WS2812/) | v1.0.0 | Tira de LEDs RGB direccionables WS2812/WS2812B (SPI) |
 

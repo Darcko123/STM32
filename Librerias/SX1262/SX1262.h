@@ -7,8 +7,8 @@
  *          red y modulación, presets Meshtastic y telemetría (RSSI/SNR).
  *
  * @author Daniel Ruiz
- * @date Octubre 29, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.2.0
  */
 
 #ifndef SX1262_H
@@ -67,9 +67,9 @@
 #define SX126X_FSK_WHITENING_SEED    0x01FF
 
 // Modos de reposo (Sleep)
-#define SX126X_SLEEP_START_WARM               0x00  /**< Mantiene la configuración en retención */
-#define SX126X_SLEEP_START_COLD               0x01  /**< Pierde la configuración al despertar */
-#define SX126X_SLEEP_RTC_WAKEUP               0x04  /**< Permite despertar mediante el temporizador RTC */
+#define SX126X_SLEEP_START_WARM               0x04  /**< Mantiene la configuración en retención */
+#define SX126X_SLEEP_START_COLD               0x00  /**< Pierde la configuración al despertar */
+#define SX126X_SLEEP_RTC_WAKEUP               0x01  /**< Permite despertar mediante el temporizador RTC */
 
 // IRQ Flags
 #define SX126X_IRQ_TX_DONE                    (1 << 0)
@@ -376,6 +376,25 @@ SX1262_Status_t SX1262_Init(
     GPIO_TypeDef*      rst_port,
     uint16_t           rst_pin
 );
+
+/**
+ * @brief Desinicializa el módulo SX1262 y lo deja en Sleep de bajo consumo.
+ *
+ * @details Cancela cualquier TX/RX en curso (Standby RC), entra en Sleep con
+ *          arranque en frío (SX126X_SLEEP_START_COLD, consumo mínimo, se pierde
+ *          la configuración), limpia las banderas SX1262_LoRa_RxDoneFlag /
+ *          SX1262_LoRa_TxDoneFlag y olvida el handle SPI y los pines.
+ *          SX1262_Init() lo llama automáticamente si ya estaba inicializado y
+ *          vuelve a despertar el chip con un reset por hardware.
+ *
+ * @note Si el comando SPI de Sleep falla, el módulo se desinicializa igual.
+ *       Los pines GPIO y el EXTI de DIO1 no se reconfiguran: siguen a cargo de CubeMX.
+ *
+ * @return SX1262_Status_t
+ *         - SX1262_OK               si se desinicializó correctamente.
+ *         - SX1262_NOT_INITIALIZED  si el módulo no está inicializado.
+ */
+SX1262_Status_t SX1262_DeInit(void);
 
 /**
  * @brief Pone el módulo SX1262 en modo Sleep para consumo mínimo.

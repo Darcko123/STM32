@@ -135,6 +135,7 @@ static void SX_TestFiltros(void);
 static void SX_TestFSK(void);
 static void SX_TestSleep(void);
 static void SX_TestErrores(void);
+static void SX_TestDeInit(void);
 static void SX_TestReInit(void);
 /* USER CODE END PFP */
 
@@ -644,6 +645,9 @@ static void SX_TestSuite(void)
 	SX_TestErrores();
 	HAL_Delay(2000);
 
+	SX_TestDeInit();
+	HAL_Delay(2000);
+
 	SX_TestReInit();
 	HAL_Delay(2000);
 }
@@ -678,6 +682,7 @@ static void SX_TestPreInit(void)
 	SX_EXPECT(SX1262_FSK_AbortReceive(), SX1262_NOT_INITIALIZED);
 	SX_EXPECT(SX1262_FSK_GetRSSI(&rssi), SX1262_NOT_INITIALIZED);
 	SX_EXPECT(SX1262_SetSleep(SX126X_SLEEP_START_WARM), SX1262_NOT_INITIALIZED);
+	SX_EXPECT(SX1262_DeInit(), SX1262_NOT_INITIALIZED);
 	SX_ASSERT(SX1262_GetLastIrqStatus() == 0U);
 
 	/* -- Init con un parámetro NULL se rechaza sin inicializar nada -- */
@@ -940,6 +945,35 @@ static void SX_TestErrores(void)
 						  NULL, SX_DIO_Pin, SX_RST_GPIO_Port, SX_RST_Pin), SX1262_INVALID_PARAM);
 	SX_CheckConfig(&lora_cfg);
 	printf(COLOR_GREEN "Errores OK" COLOR_RESET "\r\n");
+}
+
+static void SX_TestDeInit(void)
+{
+	lora_config_t c;
+	bool          ocupado;
+
+	/* -- DeInit con la RX continua armada la cancela: el chip queda en Sleep cold (BUSY alto),
+	 *    sin IRQ pendiente ni banderas, y el driver rechaza todo con NOT_INITIALIZED -- */
+	printf(COLOR_YELLOW "[DeInit]" COLOR_RESET "\r\n");
+	SX_CHECK(SX1262_LoRa_StartReceiveIT());
+	SX_CHECK(SX1262_DeInit());
+	HAL_Delay(2);
+	SX_ASSERT(HAL_GPIO_ReadPin(SX_BUSY_GPIO_Port, SX_BUSY_Pin) == GPIO_PIN_SET);
+	SX_ASSERT(HAL_GPIO_ReadPin(SX_DIO_GPIO_Port, SX_DIO_Pin) == GPIO_PIN_RESET);
+	SX_ASSERT(SX1262_LoRa_RxDoneFlag == 0U && SX1262_LoRa_TxDoneFlag == 0U && SX1262_GetLastIrqStatus() == 0U);
+	SX_EXPECT(SX1262_DeInit(), SX1262_NOT_INITIALIZED);
+	SX_EXPECT(SX1262_LoRa_GetConfig(&c), SX1262_NOT_INITIALIZED);
+	SX_EXPECT(SX1262_LoRa_StartReceiveIT(), SX1262_NOT_INITIALIZED);
+	SX_EXPECT(SX1262_LoRa_Receive(rx_buf, sizeof(rx_buf) - 1U, &rx_len, 10U), SX1262_NOT_INITIALIZED);
+	SX_EXPECT(SX1262_LoRa_ChannelActivityDetection(&ocupado), SX1262_NOT_INITIALIZED);
+
+	/* -- Init lo recupera con la configuración por defecto y sin RX_BUSY heredado -- */
+	SX_CHECK(SX1262_Init(&hspi1, SX_NSS_GPIO_Port, SX_NSS_Pin, SX_BUSY_GPIO_Port, SX_BUSY_Pin,
+						 SX_DIO_GPIO_Port, SX_DIO_Pin, SX_RST_GPIO_Port, SX_RST_Pin));
+	SX_CheckConfig(&lora_defecto);
+	SX_CHECK(SX1262_LoRa_StartReceiveIT());
+	SX_CHECK(SX1262_LoRa_AbortReceive());
+	printf(COLOR_GREEN "DeInit OK" COLOR_RESET "\r\n");
 }
 
 static void SX_TestReInit(void)
