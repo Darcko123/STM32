@@ -57,14 +57,15 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define NSS_Pin GPIO_PIN_10
-#define NSS_GPIO_Port GPIOB
-#define DIO_Pin GPIO_PIN_15
-#define DIO_GPIO_Port GPIOA
-#define BUSY_Pin GPIO_PIN_3
-#define BUSY_GPIO_Port GPIOB
-#define RST_Pin GPIO_PIN_4
-#define RST_GPIO_Port GPIOB
+#define SX_DIO_Pin GPIO_PIN_14
+#define SX_DIO_GPIO_Port GPIOC
+#define SX_DIO_EXTI_IRQn EXTI15_10_IRQn
+#define SX_NSS_Pin GPIO_PIN_6
+#define SX_NSS_GPIO_Port GPIOF
+#define SX_BUSY_Pin GPIO_PIN_3
+#define SX_BUSY_GPIO_Port GPIOA
+#define SX_RST_Pin GPIO_PIN_5
+#define SX_RST_GPIO_Port GPIOC
 
 /* USER CODE BEGIN Private defines */
 
