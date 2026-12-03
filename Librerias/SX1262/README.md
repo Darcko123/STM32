@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![Version](https://img.shields.io/badge/Version-2.1.0-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/SX1262)
+[![Version](https://img.shields.io/badge/Version-2.2.0-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/SX1262)
 [![Protocol](https://img.shields.io/badge/Protocol-LoRa%20%7C%20FSK-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/SX1262)
 
 ---
@@ -65,10 +65,12 @@
     - [4. Funciones de Diagnóstico](#4-funciones-de-diagnóstico)
       - [`SX1262_GetLastIrqStatus()` - Último registro IRQ de RX](#sx1262_getlastirqstatus---último-registro-irq-de-rx)
     - [5. Funciones de Gestión de Energía](#5-funciones-de-gestión-de-energía)
+      - [`SX1262_DeInit()` - Desinicializar el Módulo](#sx1262_deinit---desinicializar-el-módulo)
       - [`SX1262_SetSleep()` - Entrar en Modo Reposo](#sx1262_setsleep---entrar-en-modo-reposo)
       - [`SX1262_Wakeup()` - Despertar del Modo Reposo](#sx1262_wakeup---despertar-del-modo-reposo)
   - [Licencia](#licencia)
   - [Changelog](#changelog)
+    - [\[2.2.0\] - 03-12-2026](#220---03-12-2026)
     - [\[2.1.0\] - 29-10-2026](#210---29-10-2026)
       - [Added](#added)
       - [Changed](#changed)
@@ -116,7 +118,7 @@ Librería desarrollada en C para la interfaz con el módulo transceptor **Semtec
 - **Soporte para redes públicas, privadas y Meshtastic**: SyncWord configurable por modo o valor personalizado. Presets Meshtastic listos para usar (`LongFast`, `LongSlow`, `MediumFast`, etc.).
 - **LDRO automático**: Calcula y activa LowDataRateOptimize dinámicamente según SF y BW, siguiendo la sección 6.1.1.4 del datasheet.
 - **Diagnóstico de recepción** (`SX1262_GetLastIrqStatus`): Expone el último registro IRQ leído para diagnosticar por qué una RX no devolvió `SX1262_OK`.
-- **Manejo robusto de hardware**: Busy polling con timeout, reset hardware, wakeup desde Sleep.
+- **Manejo robusto de hardware**: Busy polling con timeout, reset hardware, wakeup desde Sleep y desinicialización (`SX1262_DeInit`) a Sleep en frío.
 - **Portabilidad sin edición manual**: `#include "main.h"` toma automáticamente el encabezado HAL de tu familia STM32 generado por CubeMX. Ya no es necesario editar el `#include` a mano.
 - **Potencia TX**: Hasta +22 dBm, con rampa configurable.
 - **CRC automático habilitado** en todos los paquetes transmitidos.
@@ -747,7 +749,7 @@ extern volatile uint8_t SX1262_LoRa_RxDoneFlag;  // 1 cuando RX IT completó (Rx
 
 #### `SX1262_Init()` - Inicialización del Driver
 
-Inicializa el driver, realiza un reset hardware, despierta el chip y aplica la configuración por defecto. Todas las demás funciones retornan `SX1262_NOT_INITIALIZED` si esta función no se ha llamado exitosamente.
+Inicializa el driver, realiza un reset hardware, despierta el chip y aplica la configuración por defecto. Todas las demás funciones retornan `SX1262_NOT_INITIALIZED` si esta función no se ha llamado exitosamente. Si el módulo ya estaba inicializado, llama primero a `SX1262_DeInit()` para limpiar el estado anterior (re-inicialización segura).
 
 ```c
 SX1262_Status_t SX1262_Init(
@@ -1160,6 +1162,18 @@ uint16_t SX1262_GetLastIrqStatus(void);
 
 ### 5. Funciones de Gestión de Energía
 
+#### `SX1262_DeInit()` - Desinicializar el Módulo
+
+Cancela cualquier TX/RX en curso (Standby RC), pone el chip en Sleep con arranque en frío (consumo mínimo; se pierde la configuración), limpia las banderas `SX1262_LoRa_RxDoneFlag` / `SX1262_LoRa_TxDoneFlag` y olvida el handle SPI y los pines. Los GPIO y el EXTI de DIO1 no se reconfiguran: siguen a cargo de CubeMX.
+
+```c
+SX1262_Status_t SX1262_DeInit(void);
+```
+
+Si el comando SPI de Sleep falla, el módulo se desinicializa igual. Para volver a usar el chip basta llamar a `SX1262_Init()`, que lo despierta con un reset por hardware.
+
+**Retorna:** `SX1262_OK` si se desinicializó, `SX1262_NOT_INITIALIZED` si el módulo no estaba inicializado.
+
 #### `SX1262_SetSleep()` - Entrar en Modo Reposo
 
 Pone el módulo SX1262 en modo Sleep para consumo energético mínimo. En este modo el chip detiene la mayoría de sus funciones y el consumo cae a niveles de microamperios.
@@ -1170,7 +1184,7 @@ SX1262_Status_t SX1262_SetSleep(uint8_t sleep_config);
 
 | Parámetro | Tipo | Descripción |
 |-----------|------|-------------|
-| `sleep_config` | `uint8_t` | Configuración del modo sleep (bit 0: Warm/Cold, bit 2: RTC wakeup) |
+| `sleep_config` | `uint8_t` | Configuración del modo sleep (bit 2: Warm start, bit 0: RTC wakeup; con ambos en 0 es Cold start) |
 
 **Valores recomendados:**
 - `SX126X_SLEEP_START_WARM` (0x04): Mantiene la configuración en la memoria de retención. Es el modo recomendado para poder operar rápidamente tras despertar.
@@ -1184,7 +1198,7 @@ Despierta el chip desde el modo Sleep realizando una secuencia de flancos en la 
 SX1262_Status_t SX1262_Wakeup(void);
 ```
 
-**Retorna:** `SX1262_OK` si el chip despertó y liberó el pin BUSY correctamente, `SX1262_TIMEOUT` si el chip no responde.
+**Retorna:** `SX1262_OK` si el chip despertó y liberó el pin BUSY correctamente, `SX1262_TIMEOUT` si el chip no responde, `SX1262_NOT_INITIALIZED` si se llama antes de `SX1262_Init()` o tras `SX1262_DeInit()`.
 
 ---
 
@@ -1197,6 +1211,23 @@ Este proyecto está bajo la licencia MIT. Consulta el archivo [LICENSE](/LICENSE
 
 Todos los cambios notables de esta librería se documentan en esta sección.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+
+### [2.2.0] - 03-12-2026
+
+Versión menor: añade `SX1262_DeInit()` y corrige los valores de las macros de Sleep y el packet type tras volver de FSK. Sin cambios de firmas.
+
+#### Added
+- **Desinicialización**: `SX1262_DeInit()` cancela TX/RX en curso, deja el chip en Sleep en frío (consumo mínimo), limpia las banderas de TX/RX y olvida el handle SPI y los pines. `SX1262_Init()` la llama automáticamente si el módulo ya estaba inicializado.
+
+#### Changed
+- `SX1262_Wakeup()` devuelve `SX1262_NOT_INITIALIZED` si se llama antes de `SX1262_Init()` o tras `SX1262_DeInit()` (antes habría provocado un HardFault con pines `NULL`).
+- El packet type LoRa se fija en `SX1262_LoRa_ApplyConfig()` y ya no en `SX1262_Init()`.
+
+#### Fixed
+- **Valores de las macros de Sleep**: `SX126X_SLEEP_START_WARM` pasa de `0x00` a `0x04`, `SX126X_SLEEP_START_COLD` de `0x01` a `0x00` y `SX126X_SLEEP_RTC_WAKEUP` de `0x04` a `0x01`, según el datasheet. Si pasabas valores numéricos literales a `SX1262_SetSleep()` en lugar de las macros, revísalos.
+- **LoRa tras FSK**: `SX1262_LoRa_ApplyConfig()` fija el packet type LoRa antes de configurar; tras `SX1262_FSK_ApplyConfig()` el chip seguía en GFSK e interpretaba los parámetros LoRa como GFSK.
+
+---
 
 ### [2.1.0] - 29-10-2026
 

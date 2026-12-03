@@ -7,8 +7,8 @@
  *          red y modulación, presets Meshtastic y telemetría (RSSI/SNR).
  *
  * @author Daniel Ruiz
- * @date Octubre 29, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.2.0
  */
 
 #ifndef SX1262_H

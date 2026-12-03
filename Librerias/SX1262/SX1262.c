@@ -7,8 +7,8 @@
  *          aplicación de configuración de red/modulación y la telemetría RSSI/SNR.
  *
  * @author Daniel Ruiz
- * @date Octubre 29, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.2.0
  */
 
 #include "SX1262.h"
