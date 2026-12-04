@@ -88,9 +88,10 @@ typedef struct
 /**
  * @brief Estructura para la temperatura interna del DS3231.
  *
- * @param integer   Parte entera de la temperatura en grados Celsius (puede ser negativo).
+ * @param integer   Parte entera de la temperatura en grados Celsius, truncada hacia cero
+ *                  (puede ser negativo; vale 0 entre -0.75 y -0.25 °C, el signo está en raw).
  * @param fraction  Parte fraccionaria en cuartos de grado: 0, 25, 50 ó 75 (centésimas de °C).
- * @param raw       Temperatura en punto fijo Q10.2 (centésimas de °C, con signo).
+ * @param raw       Temperatura en centésimas de °C, con signo.
  *                  Ejemplo: 2350 → 23.50 °C, -625 → -6.25 °C.
  */
 typedef struct
@@ -195,7 +196,8 @@ DS3231_Status_t DS3231_GetAlarm2(DS3231_Alarm2_t *alarma2);
  *          manual activando el bit CONV del registro de control).
  *
  *          Los datos se leen de los registros 0x11 (MSB, parte entera en
- *          complemento a dos) y 0x12 (LSB, bits [7:6] para la fracción).
+ *          complemento a dos) y 0x12 (LSB, bits [7:6] para la fracción, siempre
+ *          positiva: -6.25 °C → MSB = -7 + 0.75).
  *
  * @param[out] temp Puntero a la estructura DS3231_Temp_t donde se almacenarán
  *                  los valores de temperatura.

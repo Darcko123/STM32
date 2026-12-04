@@ -194,7 +194,9 @@ ds3231_temp_t temperature;
 
 if (DS3231_GetTemperature(&temperature) == DS3231_OK) {
     // Usar los campos integer y fraction para evitar floats
-    printf("Temperatura: %d.%02d °C\r\n", temperature.integer, temperature.fraction);
+    // (el signo se toma de raw: entre -0.75 y -0.25 °C integer vale 0)
+    printf("Temperatura: %s%d.%02d °C\r\n", temperature.raw < 0 ? "-" : "",
+           abs(temperature.integer), temperature.fraction);
     
     // O usar el campo raw (centésimas de grado)
     int16_t temp_raw = temperature.raw; // Ej: 2350 = 23.50°C
@@ -308,7 +310,7 @@ typedef struct {
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
-| `integer` | `int8_t` | Parte entera de la temperatura en °C (puede ser negativo) |
+| `integer` | `int8_t` | Parte entera en °C, truncada hacia cero (puede ser negativo; vale `0` entre −0.75 y −0.25 °C) |
 | `fraction` | `uint8_t` | Parte fraccionaria en centésimas: `0`, `25`, `50` ó `75` |
 | `raw` | `int16_t` | Temperatura completa escalada ×100. Ejemplo: `2350` → 23.50 °C, `-625` → −6.25 °C |
 
@@ -316,7 +318,7 @@ typedef struct {
 // Ejemplo de impresión sin punto flotante
 ds3231_temp_t temp;
 DS3231_GetTemperature(&temp);
-printf("Temperatura: %d.%02d °C\n", temp.integer, temp.fraction);
+printf("Temperatura: %s%d.%02d °C\n", temp.raw < 0 ? "-" : "", abs(temp.integer), temp.fraction);
 ```
 
 ---
