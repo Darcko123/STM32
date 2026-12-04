@@ -3,8 +3,8 @@
  * @brief Implementación de la librería para el módulo RTC DS3231 utilizando I2C en STM32.
  *
  * @author Daniel Ruiz
- * @date Junio 16, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.1.1
  */
 
 #include "DS3231.h"

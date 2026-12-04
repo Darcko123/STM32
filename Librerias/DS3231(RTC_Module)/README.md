@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![Version](https://img.shields.io/badge/Version-2.1.0-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
+[![Version](https://img.shields.io/badge/Version-2.1.1-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
 [![Protocol](https://img.shields.io/badge/Protocol-I2C-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
 
 ---
@@ -430,6 +430,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ---
 
+### [2.1.1] - 03-12-2026
+
+Corrige la lectura del mes cuando el bit de siglo está activo y el cálculo de temperaturas negativas.
+
+#### Fixed
+- **Mes con bit de siglo**: `DS3231_GetTime()` enmascara el bit 7 (Century) del registro de mes; antes, tras el desbordamiento de año 99 → 00, `month` devolvía valores mayores de 12.
+- **Temperaturas negativas**: `DS3231_GetTemperature()` interpretaba mal la fracción, que en el DS3231 es siempre positiva y se suma al MSB con signo (−6.25 °C → MSB = −7, fracción = 0.75). Ahora `raw` sale correcto (`-625`) e `integer`/`fraction` quedan en signo-magnitud (`-6` y `25`).
+- **Documentación**: el ejemplo de impresión toma el signo de `raw`, porque entre −0.75 y −0.25 °C `integer` vale `0`:
+  `printf("%s%d.%02d °C", temp.raw < 0 ? "-" : "", abs(temp.integer), temp.fraction);`
+
+---
+
 ### [2.1.0] - 16-06-2026
 
 #### Added
@@ -483,4 +495,4 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - Configuración y lectura de Alarma 1 (`RTC_SetAlarm1()`, `RTC_GetAlarm1()`).
 - Configuración y lectura de Alarma 2 (`RTC_SetAlarm2()`, `RTC_GetAlarm2()`).
 - Estructuras `TIME`, `ALARM1` y `ALARM2` para almacenamiento de datos.
-- Conversión automática entre formato BCD y decimal.
+- Conversión automática entre formato BCD y decimal.

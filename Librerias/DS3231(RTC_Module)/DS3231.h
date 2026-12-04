@@ -3,8 +3,8 @@
  * @brief Librería para la gestión del módulo RTC DS3231 mediante comunicación I2C.
  *
  * @author Daniel Ruiz
- * @date Junio 16, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.1.1
  */
 
 #ifndef DS3231_H
