@@ -3,8 +3,8 @@
  * @brief Implementación de la librería para el módulo RTC DS3231 utilizando I2C en STM32.
  *
  * @author Daniel Ruiz
- * @date Junio 16, 2026
- * @version 2.1.0
+ * @date Diciembre 03, 2026
+ * @version 2.1.1
  */
 
 #include "DS3231.h"
@@ -146,7 +146,7 @@ DS3231_Status_t DS3231_GetTime(DS3231_Time_t *time)
     time->minutes    = bcdToDec(get_time[1]);
     time->hour       = bcdToDec(get_time[2]);
     time->dayofmonth = bcdToDec(get_time[4]);
-    time->month      = bcdToDec(get_time[5]);
+    time->month      = bcdToDec(get_time[5] & 0x1F); // Bit 7 = Century; se descarta
     time->year       = bcdToDec(get_time[6]);
 
     return DS3231_OK;
@@ -296,10 +296,14 @@ DS3231_Status_t DS3231_GetAlarm2(DS3231_Alarm2_t *alarma2)
  *               10      |  0.50
  *               11      |  0.75
  *
- *          El campo `raw` almacena la temperatura escalada ×100 (sin punto
- *          flotante), lo que permite imprimir fácilmente con:
+ *          La fracción es siempre positiva y se suma al MSB con signo
+ *          (ej. -6.25 °C → MSB = -7, fracción = 0.75).
  *
- *            printf("%d.%02d °C", temp.integer, temp.fraction);
+ *          El campo `raw` almacena la temperatura escalada ×100 (sin punto
+ *          flotante). `integer`/`fraction` están en signo-magnitud; entre
+ *          -0.75 y -0.25 °C `integer` vale 0, así que el signo se toma de `raw`:
+ *
+ *            printf("%s%d.%02d °C", temp.raw < 0 ? "-" : "", abs(temp.integer), temp.fraction);
  *
  * @param[out] temp Puntero a la estructura DS3231_Temp_t donde se guardarán
  *                  los valores leídos.
@@ -325,26 +329,16 @@ DS3231_Status_t DS3231_GetTemperature(DS3231_Temp_t *temp)
         return DS3231_ERROR;
     }
 
-    /* Parte entera: byte MSB interpretado como entero con signo */
-    temp->integer = (int8_t)raw_bytes[0];
-
-    /* Parte fraccionaria: bits [7:6] del byte LSB → 0, 25, 50 ó 75 */
-    uint8_t frac_bits = (raw_bytes[1] >> 6) & 0x03U;
-    const uint8_t frac_table[4] = {0U, 25U, 50U, 75U};
-    temp->fraction = frac_table[frac_bits];
-
     /*
-     * Campo raw: temperatura en centésimas de °C (entero escalado ×100).
-     * Para valores negativos la fracción se resta (ej. -6.25 °C → raw = -625).
+     * El valor es un entero de 10 bits en complemento a dos (resolución 0.25 °C):
+     * MSB con signo + fracción siempre positiva (ej. -6.25 °C → MSB = -7, LSB = 0.75).
+     * raw = MSB*100 + bits[7:6]*25 → centésimas de °C.
      */
-    if(temp->integer < 0)
-    {
-        temp->raw = (int16_t)((int16_t)temp->integer * 100) - (int16_t)temp->fraction;
-    }
-    else
-    {
-        temp->raw = (int16_t)((int16_t)temp->integer * 100) + (int16_t)temp->fraction;
-    }
+    temp->raw = (int16_t)((int16_t)(int8_t)raw_bytes[0] * 100 + (raw_bytes[1] >> 6) * 25);
+
+    /* Signo-magnitud para imprimir: -625 → integer = -6, fraction = 25 */
+    temp->integer  = (int8_t)(temp->raw / 100);
+    temp->fraction = (uint8_t)((temp->raw < 0 ? -temp->raw : temp->raw) % 100);
 
     return DS3231_OK;
 }

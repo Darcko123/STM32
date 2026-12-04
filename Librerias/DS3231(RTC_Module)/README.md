@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![Version](https://img.shields.io/badge/Version-2.1.0-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
+[![Version](https://img.shields.io/badge/Version-2.1.1-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
 [![Protocol](https://img.shields.io/badge/Protocol-I2C-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/DS3231(RTC_Module))
 
 ---
@@ -194,7 +194,9 @@ ds3231_temp_t temperature;
 
 if (DS3231_GetTemperature(&temperature) == DS3231_OK) {
     // Usar los campos integer y fraction para evitar floats
-    printf("Temperatura: %d.%02d °C\r\n", temperature.integer, temperature.fraction);
+    // (el signo se toma de raw: entre -0.75 y -0.25 °C integer vale 0)
+    printf("Temperatura: %s%d.%02d °C\r\n", temperature.raw < 0 ? "-" : "",
+           abs(temperature.integer), temperature.fraction);
     
     // O usar el campo raw (centésimas de grado)
     int16_t temp_raw = temperature.raw; // Ej: 2350 = 23.50°C
@@ -308,7 +310,7 @@ typedef struct {
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
-| `integer` | `int8_t` | Parte entera de la temperatura en °C (puede ser negativo) |
+| `integer` | `int8_t` | Parte entera en °C, truncada hacia cero (puede ser negativo; vale `0` entre −0.75 y −0.25 °C) |
 | `fraction` | `uint8_t` | Parte fraccionaria en centésimas: `0`, `25`, `50` ó `75` |
 | `raw` | `int16_t` | Temperatura completa escalada ×100. Ejemplo: `2350` → 23.50 °C, `-625` → −6.25 °C |
 
@@ -316,7 +318,7 @@ typedef struct {
 // Ejemplo de impresión sin punto flotante
 ds3231_temp_t temp;
 DS3231_GetTemperature(&temp);
-printf("Temperatura: %d.%02d °C\n", temp.integer, temp.fraction);
+printf("Temperatura: %s%d.%02d °C\n", temp.raw < 0 ? "-" : "", abs(temp.integer), temp.fraction);
 ```
 
 ---
@@ -428,6 +430,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ---
 
+### [2.1.1] - 03-12-2026
+
+Corrige la lectura del mes cuando el bit de siglo está activo y el cálculo de temperaturas negativas.
+
+#### Fixed
+- **Mes con bit de siglo**: `DS3231_GetTime()` enmascara el bit 7 (Century) del registro de mes; antes, tras el desbordamiento de año 99 → 00, `month` devolvía valores mayores de 12.
+- **Temperaturas negativas**: `DS3231_GetTemperature()` interpretaba mal la fracción, que en el DS3231 es siempre positiva y se suma al MSB con signo (−6.25 °C → MSB = −7, fracción = 0.75). Ahora `raw` sale correcto (`-625`) e `integer`/`fraction` quedan en signo-magnitud (`-6` y `25`).
+- **Documentación**: el ejemplo de impresión toma el signo de `raw`, porque entre −0.75 y −0.25 °C `integer` vale `0`:
+  `printf("%s%d.%02d °C", temp.raw < 0 ? "-" : "", abs(temp.integer), temp.fraction);`
+
+---
+
 ### [2.1.0] - 16-06-2026
 
 #### Added
@@ -481,4 +495,4 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 - Configuración y lectura de Alarma 1 (`RTC_SetAlarm1()`, `RTC_GetAlarm1()`).
 - Configuración y lectura de Alarma 2 (`RTC_SetAlarm2()`, `RTC_GetAlarm2()`).
 - Estructuras `TIME`, `ALARM1` y `ALARM2` para almacenamiento de datos.
-- Conversión automática entre formato BCD y decimal.
+- Conversión automática entre formato BCD y decimal.

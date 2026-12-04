@@ -380,8 +380,8 @@ static void DS3231_Leer(DS3231_Time_t* t)
 }
 
 /* Lectura de temperatura: rango del chip, fracción en cuartos de grado y raw coherente.
- * Según el datasheet el MSB es la parte entera en complemento a dos y la fracción
- * siempre suma (-6.25 C = -7 + 0.75), así que raw = integer * 100 + fraction */
+ * integer/fraction vienen en signo-magnitud (-6.25 C -> integer = -6, fraction = 25; entre
+ * -0.75 y -0.25 C integer = 0), así que la fracción resta cuando raw es negativo */
 static void DS3231_LeerTemp(DS3231_Temp_t* t)
 {
 	DS3231_Centinela(t, sizeof(*t));
@@ -389,7 +389,7 @@ static void DS3231_LeerTemp(DS3231_Temp_t* t)
 
 	if (t->integer < DS_TEMP_MIN || t->integer > DS_TEMP_MAX ||
 		(t->fraction % 25U) != 0U || t->fraction > 75U ||
-		t->raw != (int16_t)(t->integer * 100 + t->fraction))
+		t->raw != (int16_t)(t->integer * 100 + ((t->raw < 0) ? -(int16_t)t->fraction : (int16_t)t->fraction)))
 	{
 		Error_Handler();
 	}
@@ -498,9 +498,12 @@ static void DS3231_TestMuestras(void)
 
 static void DS3231_TestDesbordes(void)
 {
-	/* No se prueba 31-12-99 -> 01-01-00: el DS3231 activa el bit Century (bit 7 del mes)
-	 * y GetTime no lo enmascara, devolvería mes 81 */
+	/* Fin de siglo: el DS3231 activa el bit Century (bit 7 del mes) y GetTime debe
+	 * descartarlo (sin máscara el mes saldría 81). El siguiente SetTime lo limpia */
 	static const DS_Desborde_t casos[] = {
+		{ "Fin de siglo",
+		  { .seconds = 59, .minutes = 59, .hour = 23, .dayofmonth = 31, .month = 12, .year = 99 },
+		  { .seconds = 0,  .minutes = 0,  .hour = 0,  .dayofmonth = 1,  .month = 1,  .year = 0 } },
 		{ "Fin de anio",
 		  { .seconds = 59, .minutes = 59, .hour = 23, .dayofmonth = 31, .month = 12, .year = 25 },
 		  { .seconds = 0,  .minutes = 0,  .hour = 0,  .dayofmonth = 1,  .month = 1,  .year = 26 } },
@@ -528,7 +531,7 @@ static void DS3231_TestDesbordes(void)
 		{
 			Error_Handler();
 		}
-		printf("%-12s", casos[i].nombre);
+		printf("%-14s", casos[i].nombre);
 		DS3231_PrintHora(&t);
 		printf("\r\n");
 	}
