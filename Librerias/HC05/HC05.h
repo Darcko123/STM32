@@ -11,7 +11,7 @@
 #ifndef INC_HC05_H_
 #define INC_HC05_H_
 
-#include "stm32f1xx_hal.h"
+#include "main.h"
 #include "stdbool.h"
 #include "stdlib.h"
 
