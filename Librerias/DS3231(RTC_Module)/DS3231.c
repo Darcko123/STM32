@@ -146,7 +146,7 @@ DS3231_Status_t DS3231_GetTime(DS3231_Time_t *time)
     time->minutes    = bcdToDec(get_time[1]);
     time->hour       = bcdToDec(get_time[2]);
     time->dayofmonth = bcdToDec(get_time[4]);
-    time->month      = bcdToDec(get_time[5]);
+    time->month      = bcdToDec(get_time[5] & 0x1F); // Bit 7 = Century; se descarta
     time->year       = bcdToDec(get_time[6]);
 
     return DS3231_OK;
