@@ -1,0 +1,28 @@
+name: Compilar librerías
+
+on:
+  push:
+    paths: ['Librerias/**', 'scripts/build-libs.sh', '.github/workflows/build-libs.yml']
+  pull_request:
+    paths: ['Librerias/**', 'scripts/build-libs.sh', '.github/workflows/build-libs.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain ARM
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      # Solo headers de la HAL F4 + CMSIS, con el mismo layout que STM32Cube_FW_F4 (Drivers/...).
+      - name: HAL STM32F4 (headers)
+        run: |
+          clone() { git -c advice.detachedHead=false clone -q --depth 1 --branch "$2" "https://github.com/STMicroelectronics/$1" "$3"; }
+          clone cmsis-core           v5.9.0_20250520  cube/Drivers/CMSIS
+          clone cmsis-device-f4      v2.6.12          cube/Drivers/CMSIS/Device/ST/STM32F4xx
+          clone stm32f4xx-hal-driver v1.8.6           cube/Drivers/STM32F4xx_HAL_Driver
+
+      - name: Compilar
+        run: CUBE_F4="$PWD/cube" scripts/build-libs.sh
