@@ -1,7 +1,7 @@
-/*
- * HC05.h
+/**
+ * @file HC05.c
  *
- * @brief Implementación de la librería para el módulo HC-05(Bluetooth) utilizando UART en STM32.
+ * @brief Implementación de la librería para el módulo Bluetooth HC-05 mediante UART en STM32.
  *
  * @author Daniel Ruiz
  * @date Sep 24, 2025
@@ -10,854 +10,674 @@
 
 #include "HC05.h"
 
-#include "stdio.h"
-#include "string.h"
+#include <stdio.h>
+#include <string.h>
 
-// Variables estáticas
-static UART_HandleTypeDef* HC05_HUART = NULL;	/**< Manejador de la interfaz UART utilizado para comunicarse con el módulo */
-static GPIO_TypeDef* HC05_En_Port = NULL;
-static uint16_t HC05_En_Pin = 0;
-static GPIO_TypeDef* HC05_Power_Port = NULL;  // Para controlar alimentación
-static uint16_t HC05_Power_Pin = 0;
-static bool HC05_AT_Mode = false;
+// ============================================================================
+// MACROS PRIVADAS
+// ============================================================================
 
-// Funciones privadas
-static HC05_Status_t HC05_SendCommand(const char* command, char* response, uint16_t response_size);
-static HC05_Status_t HC05_EnterATMode(void);
-static HC05_Status_t HC05_ExitATMode(void);
-static void HC05_FlushUART(void);
+#define HC05_AT_BAUDRATE_ALT        9600U   /**< Baudrate AT alternativo (algunos módulos) */
+#define HC05_RESPONSE_TIMEOUT_MS    1000U   /**< Tiempo máximo esperando la respuesta a un comando AT */
+#define HC05_BYTE_TIMEOUT_MS        50U     /**< Timeout de lectura de cada byte de la respuesta */
+#define HC05_INIT_RETRIES           5U      /**< Intentos de "AT" por baudrate en HC05_Init */
+
+// ============================================================================
+// VARIABLES PRIVADAS
+// ============================================================================
+
+static UART_HandleTypeDef*  HC05_huart       = NULL; /**< UART conectada al módulo */
+static GPIO_TypeDef*        HC05_EnPort      = NULL; /**< Puerto del pin EN/KEY */
+static uint16_t             HC05_EnPin       = 0U;   /**< Pin EN/KEY */
+static GPIO_TypeDef*        HC05_PowerPort   = NULL; /**< Puerto del pin de alimentación */
+static uint16_t             HC05_PowerPin    = 0U;   /**< Pin de alimentación */
+static uint8_t              HC05_ATMode      = 0U;   /**< 1 en modo AT, 0 en modo datos */
+static uint8_t              HC05_Initialized = 0U;   /**< Bandera de módulo inicializado */
+
+// ============================================================================
+// FUNCIONES PRIVADAS
+// ============================================================================
 
 /**
- * @brief Inicializa el módulo HC-05
+ * @brief Transmite por la UART. Punto donde se traduce el HAL en TX.
  *
- * @param[in] huart Puntero al manejador UART
- * @param[in] GPIOx Puerto GPIO del pin EN
- * @param[in] GPIO_Pin Pin EN del HC-05
- * @param[in] Power_GPIOx Puerto GPIO para control de alimentación (NULL si no disponible)
- * @param[in] Power_Pin Pin para control de alimentación (0 si no disponible)
- *
- * @return HC05_Status_t Estado de la inicialización
- * @note La función configura la UART para modo AT y verifica la comunicación
+ * @return HC05_Status_t Estado de la operación.
  */
-HC05_Status_t HC05_Init(UART_HandleTypeDef *huart,
+static HC05_Status_t hc05_Transmit(const uint8_t* data, uint16_t size, uint32_t timeout)
+{
+    HAL_StatusTypeDef hal = HAL_UART_Transmit(HC05_huart, (uint8_t*)data, size, timeout);
+
+    if (hal == HAL_TIMEOUT) { return HC05_TIMEOUT; }
+    if (hal != HAL_OK)      { return HC05_ERROR;   }
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Recibe por la UART. Punto donde se traduce el HAL en RX.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+static HC05_Status_t hc05_Receive(uint8_t* data, uint16_t size, uint32_t timeout)
+{
+    HAL_StatusTypeDef hal = HAL_UART_Receive(HC05_huart, data, size, timeout);
+
+    if (hal == HAL_TIMEOUT) { return HC05_TIMEOUT; }
+    if (hal != HAL_OK)      { return HC05_ERROR;   }
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Descarta los bytes pendientes en la UART.
+ */
+static void hc05_FlushUART(void)
+{
+    uint8_t dummy;
+    while (hc05_Receive(&dummy, 1U, 10U) == HC05_OK) { }
+}
+
+/**
+ * @brief Reconfigura la UART (8N1, sin control de flujo) al baudrate indicado.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+static HC05_Status_t hc05_ConfigUART(uint32_t baudrate)
+{
+    // Se ignora a propósito: solo resetea el estado anterior para un Init limpio
+    (void)HAL_UART_DeInit(HC05_huart);
+
+    HC05_huart->Init.BaudRate     = baudrate;
+    HC05_huart->Init.WordLength   = UART_WORDLENGTH_8B;
+    HC05_huart->Init.StopBits     = UART_STOPBITS_1;
+    HC05_huart->Init.Parity       = UART_PARITY_NONE;
+    HC05_huart->Init.Mode         = UART_MODE_TX_RX;
+    HC05_huart->Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+    HC05_huart->Init.OverSampling = UART_OVERSAMPLING_16;
+
+    HAL_StatusTypeDef hal = HAL_UART_Init(HC05_huart);
+    if (hal == HAL_TIMEOUT) { return HC05_TIMEOUT; }
+    if (hal != HAL_OK)      { return HC05_ERROR;   }
+
+    // Limpiar basura que llegue tras reconfigurar
+    HAL_Delay(100U);
+    hc05_FlushUART();
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Pone EN en alto (modo AT al arrancar).
+ */
+static void hc05_EnterATMode(void)
+{
+    if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
+    {
+        HAL_GPIO_WritePin(HC05_EnPort, HC05_EnPin, GPIO_PIN_SET);
+        HAL_Delay(500U);
+    }
+
+    HC05_ATMode = 1U;
+}
+
+/**
+ * @brief Pone EN en bajo (modo datos al arrancar).
+ */
+static void hc05_ExitATMode(void)
+{
+    if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
+    {
+        HAL_GPIO_WritePin(HC05_EnPort, HC05_EnPin, GPIO_PIN_RESET);
+        HAL_Delay(500U);
+    }
+
+    HC05_ATMode = 0U;
+}
+
+/**
+ * @brief Indica si el baudrate es uno de los que admite AT+UART.
+ *
+ * @return 1 si es válido, 0 en caso contrario.
+ */
+static uint8_t hc05_IsValidBaudrate(uint32_t baudrate)
+{
+    static const uint32_t valid[] = { 1200U, 2400U, 4800U, 9600U, 19200U, 38400U, 57600U, 115200U };
+
+    for (uint8_t i = 0U; i < (sizeof(valid) / sizeof(valid[0])); i++)
+    {
+        if (baudrate == valid[i]) { return 1U; }
+    }
+
+    return 0U;
+}
+
+/**
+ * @brief Envía un comando AT y lee la respuesta.
+ *
+ * Los comandos de consulta ('?') esperan 2 líneas (dato + OK); el resto, 1 línea.
+ *
+ * @param command       Comando sin "\r\n".
+ * @param[out] response Buffer de respuesta (terminado en '\0').
+ * @param response_size Tamaño del buffer de respuesta.
+ *
+ * @return HC05_Status_t OK si la respuesta contiene "OK", ERROR si contiene "ERROR", TIMEOUT si no llegó ninguna.
+ */
+static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint16_t response_size)
+{
+    if (HC05_ATMode != 1U) { return HC05_WRONG_MODE; }
+
+    char full_command[HC05_BUFFER_SIZE];
+    int len = snprintf(full_command, sizeof(full_command), "%s\r\n", command);
+    if ((len < 0) || ((size_t)len >= sizeof(full_command))) { return HC05_INVALID_PARAM; }
+
+    memset(response, 0, response_size);
+    hc05_FlushUART();
+
+    HC05_Status_t status = hc05_Transmit((const uint8_t*)full_command, (uint16_t)len, HC05_TIMEOUT_MS);
+    if (status != HC05_OK) { return status; }
+
+    uint8_t  lines_expected = (strchr(command, '?') != NULL) ? 2U : 1U;
+    uint8_t  lines = 0U;
+    uint16_t idx = 0U;
+    uint8_t  ch;
+    uint32_t start = HAL_GetTick();
+
+    while ((HAL_GetTick() - start) < HC05_RESPONSE_TIMEOUT_MS)
+    {
+        if (hc05_Receive(&ch, 1U, HC05_BYTE_TIMEOUT_MS) != HC05_OK) { continue; }
+
+        if (idx < (response_size - 1U))
+        {
+            response[idx++] = (char)ch;
+        }
+
+        if ((ch == '\n') && (++lines >= lines_expected)) { break; }
+    }
+
+    if (strstr(response, "OK") != NULL)    { return HC05_OK;    }
+    if (strstr(response, "ERROR") != NULL) { return HC05_ERROR; }
+
+    return HC05_TIMEOUT;
+}
+
+/**
+ * @brief Envía un comando de consulta y copia el valor que sigue a prefix (hasta "\r\n").
+ *
+ * @param command      Comando de consulta (p. ej. "AT+NAME?").
+ * @param prefix       Prefijo de la respuesta (p. ej. "+NAME:").
+ * @param[out] value   Buffer de destino; solo se escribe si todo salió bien.
+ * @param value_size   Tamaño de value.
+ *
+ * @return HC05_Status_t ERROR si falta el prefijo o el valor no cabe en value.
+ */
+static HC05_Status_t hc05_Query(const char* command, const char* prefix, char* value, size_t value_size)
+{
+    char response[HC05_BUFFER_SIZE];
+
+    HC05_Status_t status = hc05_SendCommand(command, response, sizeof(response));
+    if (status != HC05_OK) { return status; }
+
+    const char* start = strstr(response, prefix);
+    if (start == NULL) { return HC05_ERROR; }
+    start += strlen(prefix);
+
+    size_t len = strcspn(start, "\r\n");
+    if (len >= value_size) { return HC05_ERROR; }
+
+    memcpy(value, start, len);
+    value[len] = '\0';
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Consulta un valor de un solo dígito entre 0 y max (AT+ROLE?, AT+CMODE?).
+ *
+ * @param[out] digit Valor leído; solo se escribe si todo salió bien.
+ *
+ * @return HC05_Status_t ERROR si la respuesta no es un dígito en rango.
+ */
+static HC05_Status_t hc05_QueryDigit(const char* command, const char* prefix, uint8_t max, uint8_t* digit)
+{
+    char value[8];
+
+    HC05_Status_t status = hc05_Query(command, prefix, value, sizeof(value));
+    if (status != HC05_OK) { return status; }
+
+    if ((value[0] < '0') || (value[0] > (char)('0' + max))) { return HC05_ERROR; }
+
+    *digit = (uint8_t)(value[0] - '0');
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Valida el estado para un comando AT y lo envía descartando la respuesta.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+static HC05_Status_t hc05_Command(const char* command)
+{
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    char response[HC05_BUFFER_SIZE];
+    return hc05_SendCommand(command, response, sizeof(response));
+}
+
+// ============================================================================
+// FUNCIONES PÚBLICAS
+// ============================================================================
+
+/**
+ * @brief Inicializa el módulo HC-05 en modo AT.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
                         GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin,
                         GPIO_TypeDef* Power_GPIOx, uint16_t Power_Pin)
 {
-	if(huart == NULL)
-	{
-		return HC05_ERROR;
-	}
+    // 1. Validar parámetros
+    if (huart == NULL) { return HC05_INVALID_PARAM; }
 
-	HC05_HUART = huart;
-	HC05_En_Port = GPIOx;
-	HC05_En_Pin = GPIO_Pin;
-	HC05_Power_Port = Power_GPIOx;
-	HC05_Power_Pin = Power_Pin;
-
-	// Verificar si tenemos control de alimentación
-	bool has_power_control = (HC05_Power_Port != NULL && HC05_Power_Pin != 0);
-
-	if(HC05_En_Port != NULL && HC05_En_Pin != 0)
-	{
-		// PASO 1: Poner EN en HIGH ANTES de encender
-		HC05_EnterATMode();
-
-		if(has_power_control)
-		{
-			// PASO 2: Apagar el módulo (si estaba encendido)
-			HAL_GPIO_WritePin(HC05_Power_Port, HC05_Power_Pin, GPIO_PIN_RESET);
-			HAL_Delay(500);
-
-			// PASO 3: Encender el módulo con EN ya en HIGH
-			HAL_GPIO_WritePin(HC05_Power_Port, HC05_Power_Pin, GPIO_PIN_SET);
-			HAL_Delay(1500);  // Esperar a que entre en modo AT
-		}
-		else
-		{
-			HAL_Delay(2000);  // Dar tiempo al usuario para reconectar VCC
-		}
-	}
-
-	// Intentar con diferentes baudrates comunes para modo AT
-	uint32_t at_baudrates[] = {HC05_AT_BAUDRATE, 9600};	// 38400 es más común en muchos HC-05
-
-	for(int baud_idx = 0; baud_idx < 2; baud_idx++)
-	{
-		// Configurar UART para modo AT
-		HAL_UART_DeInit(HC05_HUART); // Resetear estado anterior para un reinicio limpio
-		HC05_HUART->Init.BaudRate = at_baudrates[baud_idx];
-		HC05_HUART->Init.WordLength = UART_WORDLENGTH_8B;
-		HC05_HUART->Init.StopBits = UART_STOPBITS_1;
-		HC05_HUART->Init.Parity = UART_PARITY_NONE;
-		HC05_HUART->Init.Mode = UART_MODE_TX_RX;
-		HC05_HUART->Init.HwFlowCtl = UART_HWCONTROL_NONE;
-		HC05_HUART->Init.OverSampling = UART_OVERSAMPLING_16;
-
-		if(HAL_UART_Init(HC05_HUART) != HAL_OK)
-		{
-			continue;  // Intentar con siguiente baudrate
-		}
-
-		// Limpiar cualquier basura en el buffer después de reconfigurar
-		HAL_Delay(100);
-		HC05_FlushUART();
-
-		HC05_AT_Mode = true;
-
-		// Intentar comunicación varias veces con este baudrate
-		for(int i = 0; i < 5; i++)  // 5 intentos
-		{
-			HAL_Delay(300);
-			if(HC05_Test() == HC05_OK)
-			{
-				return HC05_OK;
-			}
-		}
-	}
-
-	HC05_AT_Mode = false;
-	return HC05_ERROR;
-}
-
-/**
- * @brief Verifica si el módulo responde a comandos AT
- *
- * @return HC05_Status_t HC05_OK si responde correctamente
- */
-HC05_Status_t HC05_Test(void)
-{
-    char response[64];
-    memset(response, 0, sizeof(response));
-
-    HC05_Status_t result = HC05_SendCommand("AT", response, sizeof(response));
-
-    // Debug - puedes habilitar esto temporalmente
-    // HAL_UART_Transmit(&huart1, (uint8_t*)response, strlen(response), 1000);
-
-    if(result == HC05_OK)
+    // 2. Re-Init: se ignora a propósito, solo puede devolver NOT_INITIALIZED
+    if (HC05_Initialized)
     {
-        // Verificar "OK" ignorando espacios, \r y \n
-        char* ok_ptr = strstr(response, "OK");
-        if(ok_ptr != NULL)
+        (void)HC05_DeInit();
+    }
+
+    HC05_huart     = huart;
+    HC05_EnPort    = GPIOx;
+    HC05_EnPin     = GPIO_Pin;
+    HC05_PowerPort = Power_GPIOx;
+    HC05_PowerPin  = Power_Pin;
+
+    // 3. Arrancar el módulo con EN en alto para que entre en modo AT
+    if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
+    {
+        hc05_EnterATMode();
+
+        if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
         {
-            return HC05_OK;
+            HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
+            HAL_Delay(500U);
+            HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_SET);
+            HAL_Delay(1500U);   // Esperar a que arranque en modo AT
+        }
+        else
+        {
+            HAL_Delay(2000U);   // Tiempo para reconectar VCC a mano
         }
     }
 
-    return HC05_ERROR;
-}
+    HC05_ATMode = 1U;
 
-/**
- * @brief Reinicia el módulo HC-05
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_Reset(void)
-{
-	char response[32];
+    // 4. Probar "AT" con cada baudrate AT conocido
+    const uint32_t at_baudrates[] = { HC05_AT_BAUDRATE, HC05_AT_BAUDRATE_ALT };
+    HC05_Status_t status = HC05_TIMEOUT;
 
-	if(HC05_SendCommand("AT+RESET", response, sizeof(response)) == HC05_OK)
-	{
-		HAL_Delay(1000);	//Esperar a que el módulo reinicie
-		return HC05_OK;
-	}
-	return HC05_ERROR;
-}
-
-/**
- * @brief Dejar el módulo en modo de factory reset
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_FactoryReset(void)
-{
-	char response[32];
-
-	if(HC05_SendCommand("AT+ORGL", response, sizeof(response)) == HC05_OK)
-	{
-		HAL_Delay(1000);	//Esperar a que el módulo aplique el factory reset
-		return HC05_OK;
-	}
-	return HC05_ERROR;
-}
-
-/**
- * @brief Obtener la dirección del módulo HC-05
- *
- * @param[out] address Buffer para almacenar la dirección (mínimo 13 bytes)
- */
-HC05_Status_t HC05_GetAddress(char* address)
-{
-	char response[32];
-	memset(response, 0, sizeof(response));
-
-	if(HC05_SendCommand("AT+ADDR?", response, sizeof(response)) == HC05_OK)
+    for (uint8_t b = 0U; b < (sizeof(at_baudrates) / sizeof(at_baudrates[0])); b++)
     {
-        char* addr_ptr = strstr(response, "+ADDR:");
-        if(addr_ptr != NULL)
-        {
-            addr_ptr += 6; // Saltar "+ADDR:"
+        status = hc05_ConfigUART(at_baudrates[b]);
+        if (status != HC05_OK) { continue; }
 
-            // Copiar la dirección completa
-            int i = 0;
-            while(addr_ptr[i] != '\0' && addr_ptr[i] != '\r' &&
-                  addr_ptr[i] != '\n' && addr_ptr[i] != ' ' && i < 20)
+        for (uint8_t i = 0U; i < HC05_INIT_RETRIES; i++)
+        {
+            HAL_Delay(300U);
+            char response[HC05_BUFFER_SIZE];
+            status = hc05_SendCommand("AT", response, sizeof(response));
+            if (status == HC05_OK)
             {
-                address[i] = addr_ptr[i];
-                i++;
-            }
-            address[i] = '\0';
-            return HC05_OK;
-        }
-    }
-    return HC05_ERROR;
-}
-
-/**
- * @brief Establece el nombre del módulo HC-05
- *
- * @param[in] name Nombre del módulo (máximo 20 caracteres)
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_SetName(const char* name)
-{
-	char command[40];
-	char response[32];
-
-	if(name == NULL || strlen(name) > 20)
-	{
-		return HC05_ERROR;
-	}
-
-	snprintf(command, sizeof(command), "AT+NAME=%s", name);
-
-	if(HC05_SendCommand(command, response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
-}
-
-/**
- * @brief Obtiene el nombre actual del módulo HC-05
- *
- * @param[out] name Buffer para almacenar el nombre (mínimo 21 bytes)
- */
-HC05_Status_t HC05_GetName(char* name)
-{
-	char response[64];
-
-	if(name == NULL)
-	{
-		return HC05_ERROR;
-	}
-
-	memset(response, 0, sizeof(response));
-
-	if(HC05_SendCommand("AT+NAME?", response, sizeof(response)) == HC05_OK)
-	{
-		char* name_ptr = strstr(response, "+NAME:");
-		if(name_ptr != NULL)
-		{
-			// Avanzar después de "+NAME:"
-			name_ptr += 6;
-
-			// Copiar hasta encontrar \r o \n
-			int i = 0;
-			while(i < 20 && name_ptr[i] != '\0' &&
-			      name_ptr[i] != '\r' && name_ptr[i] != '\n')
-			{
-				name[i] = name_ptr[i];
-				i++;
-			}
-			name[i] = '\0';
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
-}
-
-/**
- * @brief Configura el rol a desempeñar por el módulo HC-05
- *
- * @param[in] role Rol a desempeñar por el módulo (HC05_Role_t)
- *          - 0: Slave
- *          - 1: Master
- *          - 2: Slave-loop
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_SetRole(HC05_ROLE_t role)
-{
-	char command[20];
-	char response[32];
-
-	if(role > HC05_ROLE_SLAVE_LOOP)
-	{
-		return HC05_ERROR;
-	}
-
-	snprintf(command, sizeof(command), "AT+ROLE=%d", (int)role);
-
-	if(HC05_SendCommand(command, response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
-}
-
-/**
- * @brief Obtiene el rol actual del módulo HC-05
- *
- * @param[out] role Puntero para almacenar el rol actual
- *          - 0: Slave
- *          - 1: Master
- *          - 2: Slave-loop
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_GetRole(HC05_ROLE_t* role)
-{
-	char response[64];
-
-	if(role == NULL)
-	{
-		return HC05_ERROR;
-	}
-
-	memset(response, 0, sizeof(response));
-
-	if(HC05_SendCommand("AT+ROLE?", response, sizeof(response)) == HC05_OK)
-	{
-		char* role_ptr = strstr(response, "+ROLE:");
-		if(role_ptr != NULL)
-		{
-			// Avanzar después de "+ROLE:"
-			role_ptr += 6;
-
-			// Extraer el número (puede estar seguido de \r\n)
-			int role_value = atoi(role_ptr);
-			if(role_value >= 0 && role_value <= 2)
-			{
-				*role = (HC05_ROLE_t)role_value;
-				return HC05_OK;
-			}
-		}
-	}
-
-	return HC05_ERROR;
-}
-
-/**
- * @brief Establece el PIN de emparejamiento
- *
- * @param[in] pin PIN de 4 dígitos
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_SetPin(const char* pin)
-{
-    char command[40];
-    char response[64];  // Aumentado el tamaño
-
-    if(pin == NULL || strlen(pin) != 4)
-    {
-        return HC05_ERROR;
-    }
-
-    // Verificar que todos los caracteres sean dígitos
-    for(int i = 0; i < 4; i++)
-    {
-        if(pin[i] < '0' || pin[i] > '9')
-        {
-            return HC05_ERROR;
-        }
-    }
-
-    // Intentar con el formato estándar (con comillas)
-    snprintf(command, sizeof(command), "AT+PSWD=\"%s\"", pin);
-
-    // Limpiar el buffer de respuesta
-    memset(response, 0, sizeof(response));
-
-    // Enviar comando y esperar respuesta
-    HC05_Status_t result = HC05_SendCommand(command, response, sizeof(response));
-
-    if(result == HC05_OK)
-    {
-        // Buscar "OK" en la respuesta
-        if(strstr(response, "OK") != NULL)
-        {
-            return HC05_OK;
-        }
-    }
-
-    // Si falló, intentar sin comillas (algunos módulos lo requieren así)
-    memset(response, 0, sizeof(response));
-    snprintf(command, sizeof(command), "AT+PSWD=%s", pin);
-
-    result = HC05_SendCommand(command, response, sizeof(response));
-
-    if(result == HC05_OK)
-    {
-        if(strstr(response, "OK") != NULL)
-        {
-            return HC05_OK;
-        }
-    }
-
-    return HC05_ERROR;
-}
-
-HC05_Status_t HC05_GetPin(char* pin)
-{
-	char response[64];
-
-	if(pin == NULL)
-	{
-		return HC05_ERROR;
-	}
-
-	memset(response, 0, sizeof(response));
-
-	if(HC05_SendCommand("AT+PSWD?", response, sizeof(response)) == HC05_OK)
-    {
-        char* pin_ptr = strstr(response, "+PSWD:");
-        if(pin_ptr != NULL)
-        {
-            pin_ptr += 6; // Saltar "+PSWD:"
-
-            // Saltar comillas si existen
-            if(*pin_ptr == '"')
-                pin_ptr++;
-
-            // Copiar 4 dígitos
-            int i = 0;
-            while(i < 4 && pin_ptr[i] >= '0' && pin_ptr[i] <= '9')
-            {
-                pin[i] = pin_ptr[i];
-                i++;
-            }
-
-            if(i == 4)
-            {
-                pin[4] = '\0';
+                // 5. Marcar como inicializado solo al final, tras un Init exitoso
+                HC05_Initialized = 1U;
                 return HC05_OK;
             }
         }
     }
 
-	return HC05_ERROR;
+    HC05_ATMode = 0U;
+    return status;
 }
 
 /**
- * @brief Borra la lista de todos los dispositivos emparejados
+ * @brief Desinicializa el módulo HC-05.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_DeInit(void)
+{
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    hc05_ExitATMode();
+
+    if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
+    {
+        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
+    }
+
+    HC05_huart       = NULL;
+    HC05_EnPort      = NULL;
+    HC05_EnPin       = 0U;
+    HC05_PowerPort   = NULL;
+    HC05_PowerPin    = 0U;
+    HC05_Initialized = 0U;
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Verifica que el módulo responda a "AT".
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_Test(void)
+{
+    return hc05_Command("AT");
+}
+
+/**
+ * @brief Reinicia el módulo (AT+RESET).
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_Reset(void)
+{
+    HC05_Status_t status = hc05_Command("AT+RESET");
+    if (status != HC05_OK) { return status; }
+
+    HAL_Delay(1000U);   // Esperar a que el módulo reinicie
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Restaura la configuración de fábrica (AT+ORGL).
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_FactoryReset(void)
+{
+    HC05_Status_t status = hc05_Command("AT+ORGL");
+    if (status != HC05_OK) { return status; }
+
+    HAL_Delay(1000U);   // Esperar a que aplique la configuración de fábrica
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Obtiene la dirección Bluetooth del módulo.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_GetAddress(char* address)
+{
+    if (address == NULL)        { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    return hc05_Query("AT+ADDR?", "+ADDR:", address, HC05_ADDR_SIZE);
+}
+
+/**
+ * @brief Establece el nombre del módulo.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_SetName(const char* name)
+{
+    if ((name == NULL) || (name[0] == '\0') || (strlen(name) > (HC05_NAME_SIZE - 1U)))
+    {
+        return HC05_INVALID_PARAM;
+    }
+
+    char command[HC05_BUFFER_SIZE];
+    (void)snprintf(command, sizeof(command), "AT+NAME=%s", name);
+
+    return hc05_Command(command);
+}
+
+/**
+ * @brief Obtiene el nombre del módulo.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_GetName(char* name)
+{
+    if (name == NULL)           { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    return hc05_Query("AT+NAME?", "+NAME:", name, HC05_NAME_SIZE);
+}
+
+/**
+ * @brief Configura el rol del módulo.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_SetRole(HC05_Role_t role)
+{
+    if (role > HC05_ROLE_SLAVE_LOOP) { return HC05_INVALID_PARAM; }
+
+    char command[HC05_BUFFER_SIZE];
+    (void)snprintf(command, sizeof(command), "AT+ROLE=%u", (unsigned)role);
+
+    return hc05_Command(command);
+}
+
+/**
+ * @brief Obtiene el rol actual del módulo.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_GetRole(HC05_Role_t* role)
+{
+    if (role == NULL)           { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    uint8_t value;
+    HC05_Status_t status = hc05_QueryDigit("AT+ROLE?", "+ROLE:", (uint8_t)HC05_ROLE_SLAVE_LOOP, &value);
+    if (status != HC05_OK) { return status; }
+
+    *role = (HC05_Role_t)value;
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Establece el PIN de emparejamiento.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_SetPin(const char* pin)
+{
+    if ((pin == NULL) || (strlen(pin) != (HC05_PIN_SIZE - 1U))) { return HC05_INVALID_PARAM; }
+
+    for (uint8_t i = 0U; i < (HC05_PIN_SIZE - 1U); i++)
+    {
+        if ((pin[i] < '0') || (pin[i] > '9')) { return HC05_INVALID_PARAM; }
+    }
+
+    char command[HC05_BUFFER_SIZE];
+
+    // Formato estándar con comillas; algunos firmwares solo lo aceptan sin ellas
+    (void)snprintf(command, sizeof(command), "AT+PSWD=\"%s\"", pin);
+    HC05_Status_t status = hc05_Command(command);
+    if ((status == HC05_OK) || (status == HC05_NOT_INITIALIZED) || (status == HC05_WRONG_MODE))
+    {
+        return status;
+    }
+
+    (void)snprintf(command, sizeof(command), "AT+PSWD=%s", pin);
+    return hc05_Command(command);
+}
+
+/**
+ * @brief Obtiene el PIN de emparejamiento.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_GetPin(char* pin)
+{
+    if (pin == NULL)            { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    char value[HC05_PIN_SIZE + 2U];     // Admite el PIN entre comillas
+    HC05_Status_t status = hc05_Query("AT+PSWD?", "+PSWD:", value, sizeof(value));
+    if (status != HC05_OK) { return status; }
+
+    const char* digits = (value[0] == '"') ? &value[1] : value;
+
+    for (uint8_t i = 0U; i < (HC05_PIN_SIZE - 1U); i++)
+    {
+        if ((digits[i] < '0') || (digits[i] > '9')) { return HC05_ERROR; }
+    }
+
+    memcpy(pin, digits, HC05_PIN_SIZE - 1U);
+    pin[HC05_PIN_SIZE - 1U] = '\0';
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Borra la lista de dispositivos emparejados.
+ *
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_ClearPairedDevices(void)
 {
-	char response[32];
+    HC05_Status_t status = hc05_Command("AT+RMAAD");
+    if (status != HC05_OK) { return status; }
 
-	if(HC05_SendCommand("AT+RMAAD", response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			HAL_Delay(500);
-			return HC05_OK;
-		}
-	}
+    HAL_Delay(500U);
 
-	return HC05_ERROR;
+    return HC05_OK;
 }
 
 /**
- * @brief Configura el modo de conexión del módulo HC-05
+ * @brief Configura el modo de conexión.
  *
- * @param[in] mode Modo de conexión (0: Conectar a dirección fija, 1: Conectar a cualquier dirección, 2: Slave Mode)
- * @return HC05_Status_t Estado de la operación
+ * @return HC05_Status_t Estado de la operación.
  */
-HC05_Status_t HC05_SetConnectMode(uint8_t mode)
+HC05_Status_t HC05_SetConnectMode(HC05_ConnectMode_t mode)
 {
-	char command[30];
-	char response[32];
+    if (mode > HC05_CONNECT_MODE_SLAVE) { return HC05_INVALID_PARAM; }
 
-	if(mode > 2)
-	{
-		return HC05_ERROR;
-	}
+    char command[HC05_BUFFER_SIZE];
+    (void)snprintf(command, sizeof(command), "AT+CMODE=%u", (unsigned)mode);
 
-	snprintf(command, sizeof(command), "AT+CMODE=%u", mode);
-
-	if(HC05_SendCommand(command, response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
+    return hc05_Command(command);
 }
 
 /**
- * @brief Obtiene el modo de conexión actual del módulo HC-05
+ * @brief Obtiene el modo de conexión actual.
  *
- * @return HC05_Status_t
+ * @return HC05_Status_t Estado de la operación.
  */
-HC05_Status_t HC05_GetConnectMode(HC05_Connected_Mode_t* mode)
+HC05_Status_t HC05_GetConnectMode(HC05_ConnectMode_t* mode)
 {
-	char response[64];
+    if (mode == NULL)           { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
 
-	if(mode == NULL)
-	{
-		return HC05_ERROR;
-	}
+    uint8_t value;
+    HC05_Status_t status = hc05_QueryDigit("AT+CMODE?", "+CMODE:", (uint8_t)HC05_CONNECT_MODE_SLAVE, &value);
+    if (status != HC05_OK) { return status; }
 
-	memset(response, 0, sizeof(response));
+    *mode = (HC05_ConnectMode_t)value;
 
-	if(HC05_SendCommand("AT+CMODE?", response, sizeof(response)) == HC05_OK)
-	{
-		char* mode_ptr = strstr(response, "+CMODE:");
-		if(mode_ptr != NULL)
-		{
-			// Avanzar después de "+CMODE:"
-			mode_ptr += 7;
-
-			// Extraer el número
-			int mode_value = atoi(mode_ptr);
-			if(mode_value >= 0 && mode_value <= 2)
-			{
-				*mode = (HC05_Connected_Mode_t)mode_value;
-				return HC05_OK;
-			}
-		}
-	}
-
-	return HC05_ERROR;
+    return HC05_OK;
 }
 
 /**
- * @brief Establece la dirección fija a la que se conectará el módulo HC-05
+ * @brief Establece la dirección fija a la que se conecta el módulo.
  *
- * @param address Dirección Bluetooth a conectar (formato: "XX:XX:XX:XX:XX:XX")
- * @return HC05_Status_t Estado de la operación
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_SetFixedAddressToConnect(const char* address)
 {
-	char command[40];
-	char response[32];
+    if ((address == NULL) || (strlen(address) != 17U)) { return HC05_INVALID_PARAM; }
 
-	if(address == NULL || strlen(address) != 17)
-	{
-		return HC05_ERROR;
-	}
+    char command[HC05_BUFFER_SIZE];
+    (void)snprintf(command, sizeof(command), "AT+BIND=%s", address);
 
-	snprintf(command, sizeof(command), "AT+BIND=%s", address);
-
-	if(HC05_SendCommand(command, response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
+    return hc05_Command(command);
 }
 
 /**
- * @brief Obtiene la dirección fija a la que se conecta el módulo HC-05
+ * @brief Obtiene la dirección fija a la que se conecta el módulo.
  *
- * @param address
- * @return HC05_Status_t
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_GetFixedAddressConnected(char* address)
 {
-	char response[64];
+    if (address == NULL)        { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
 
-	if(address == NULL)
-	{
-		return HC05_ERROR;
-	}
-
-	memset(response, 0, sizeof(response));
-
-	if(HC05_SendCommand("AT+BIND?", response, sizeof(response)) == HC05_OK)
-	{
-		char* addr_ptr = strstr(response, "+BIND:");
-		if(addr_ptr != NULL)
-		{
-			// Avanzar después de "+BIND:"
-			addr_ptr += 6;
-
-			// Copiar la dirección completa
-			int i = 0;
-			while(addr_ptr[i] != '\0' && addr_ptr[i] != '\r' &&
-				  addr_ptr[i] != '\n' && addr_ptr[i] != ' ' && i < 20)
-			{
-				address[i] = addr_ptr[i];
-				i++;
-			}
-			address[i] = '\0';
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
+    return hc05_Query("AT+BIND?", "+BIND:", address, HC05_ADDR_SIZE);
 }
 
 /**
- * @brief Configura el baudrate para modo de datos
+ * @brief Configura el baudrate del modo datos.
  *
- * @param[in] baudrate Velocidad de transmisión deseada
- *
- * @return HC05_Status_t Estado de la operación
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate)
 {
-	char command[30];
-	char response[32];
+    if (!hc05_IsValidBaudrate(baudrate)) { return HC05_INVALID_PARAM; }
 
-	if(baudrate != 1200 && baudrate != 2400 && baudrate != 4800 &&
-	   baudrate != 9600 && baudrate != 19200 && baudrate != 38400 &&
-	   baudrate != 57600 && baudrate != 115200)
-	{
-		return HC05_ERROR;
-	}
+    char command[HC05_BUFFER_SIZE];
+    (void)snprintf(command, sizeof(command), "AT+UART=%lu,0,0", (unsigned long)baudrate);
 
-	snprintf(command, sizeof(command), "AT+UART=%lu,0,0", baudrate);
-
-	if(HC05_SendCommand(command, response, sizeof(response)) == HC05_OK)
-	{
-		if(strstr(response, "OK") != NULL)
-		{
-			return HC05_OK;
-		}
-	}
-
-	return HC05_ERROR;
+    return hc05_Command(command);
 }
 
 /**
- * @brief Cambia al modo de datos (comunicación normal)
+ * @brief Pasa el módulo a modo datos.
  *
- * @return HC05_Status_t Estado de la operación
- *
- * @note Después de llamar esta función, el módulo estará listo para
- *       comunicación Bluetooth normal
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_EnterDataMode(uint32_t baudrate)
 {
-	// 1. Enviar reinicio mientras aún estamos a 38400 (Modo AT)
-	char response[32];
-	HC05_SendCommand("AT+RESET", response, sizeof(response));
+    if (!hc05_IsValidBaudrate(baudrate)) { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U)          { return HC05_NOT_INITIALIZED; }
+    if (HC05_ATMode != 1U)               { return HC05_WRONG_MODE;      }
 
-	// 2. Apagar el pin EN (a LOW) rápidamente antes de que arranque de nuevo
-	if(HC05_ExitATMode() != HC05_OK)
-	{
-		return HC05_ERROR;
-	}
+    // 1. Reiniciar mientras aún estamos en modo AT. Se ignora a propósito:
+    //    el módulo puede reiniciarse antes de que llegue el "OK".
+    char response[HC05_BUFFER_SIZE];
+    (void)hc05_SendCommand("AT+RESET", response, sizeof(response));
 
-	// Esperar a que el módulo complete su reinicio ya en modo datos
-	HAL_Delay(1000);
+    // 2. EN en bajo antes de que vuelva a arrancar, y esperar el reinicio en modo datos
+    hc05_ExitATMode();
+    HAL_Delay(1000U);
 
-	// 3. Reconfigurar UART para modo de datos
-	HAL_UART_DeInit(HC05_HUART);
-	HC05_HUART->Init.BaudRate = baudrate;
-	if(HAL_UART_Init(HC05_HUART) != HAL_OK)
-	{
-		return HC05_ERROR;
-	}
-
-	// Limpiar buffer después de reconfigurar
-	HAL_Delay(100);
-	HC05_FlushUART();
-
-	HC05_AT_Mode = false;
-	return HC05_OK;
+    // 3. Reconfigurar la UART del MCU al baudrate de datos
+    return hc05_ConfigUART(baudrate);
 }
 
 /**
- * @brief Envía datos a través de Bluetooth
+ * @brief Envía datos por Bluetooth.
  *
- * @param[in] data Puntero a los datos a enviar
- *
- * @return HC05_Status_t Estado de la operación
- *
- * @note Solo funciona en modo de datos
+ * @return HC05_Status_t Estado de la operación.
  */
-HC05_Status_t HC05_SendData(uint8_t* data, uint16_t size)
+HC05_Status_t HC05_SendData(const uint8_t* data, uint16_t size)
 {
-    if (HC05_AT_Mode || data == NULL || size == 0)
-    {
-        return HC05_ERROR;
-    }
+    if ((data == NULL) || (size == 0U)) { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U)         { return HC05_NOT_INITIALIZED; }
+    if (HC05_ATMode != 0U)              { return HC05_WRONG_MODE;      }
 
-    if (HAL_UART_Transmit(HC05_HUART, data, size, HC05_TIMEOUT_MS) == HAL_OK)
-    {
-        return HC05_OK;
-    }
-
-    return HC05_ERROR;
+    return hc05_Transmit(data, size, HC05_TIMEOUT_MS);
 }
 
 /**
- * @brief Recibe datos a través de Bluetooth
+ * @brief Recibe datos por Bluetooth.
  *
- * @param[out] data Buffer para almacenar los datos recibidos
- * @param[in] size Tamaño máximo a recibir
- * @param[in] timeout Timeout en milisegundos
- *
- * @return HC05_Status_t Estado de la operación
- *
- * @note Solo funciona en modo de datos
+ * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_ReceiveData(uint8_t* data, uint16_t size, uint32_t timeout)
 {
-	if ( HC05_AT_Mode || data == NULL || size == 0)
-	{
-		return HC05_ERROR;
-	}
+    if ((data == NULL) || (size == 0U)) { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U)         { return HC05_NOT_INITIALIZED; }
+    if (HC05_ATMode != 0U)              { return HC05_WRONG_MODE;      }
 
-	HAL_StatusTypeDef status = HAL_UART_Receive(HC05_HUART, data, size, timeout);
-
-	if(status == HAL_OK)
-	{
-		return HC05_OK;
-	}else if(status == HAL_TIMEOUT)
-	{
-		return HC05_TIMEOUT;
-	}
-
-	return HC05_ERROR;
-}
-
-// =======================================
-// Funciones privadas
-// =======================================
-
-/**
- * @brief Envía comando AT y recibe respuesta
- *
- * @param[in] command Comando AT a enviar
- * @param[out] response Buffer para almacenar la respuesta
- * @param[in] response_size Tamaño del buffer de respuesta
- *
- * @return HC05_Status_t Estado de la operación
- */
-HC05_Status_t HC05_SendCommand(const char* command, char* response, uint16_t response_size)
-{
-	if((command == NULL) || (response == NULL) || (HC05_HUART == NULL))
-	{
-		return HC05_ERROR;
-	}
-
-	char full_command[HC05_BUFFER_SIZE];
-	memset(full_command, 0, sizeof(full_command));
-	snprintf(full_command, sizeof(full_command), "%s\r\n", command);
-
-	// Limpiar el buffer de respuesta
-	memset(response, 0, response_size);
-
-	// Limpiar buffer UART antes de enviar
-	HC05_FlushUART();
-
-	// Enviar comando
-	if(HAL_UART_Transmit(HC05_HUART, (uint8_t*)full_command, strlen(full_command), HC05_TIMEOUT_MS) != HAL_OK)
-	{
-		return HC05_ERROR;
-	}
-
-    uint16_t idx = 0;
-    uint8_t ch;
-    uint32_t start = HAL_GetTick();
-	uint8_t newline_count = 0;  // Contador de líneas recibidas
-
-	// Leer hasta obtener respuesta completa o timeout
-    while ((HAL_GetTick() - start) < 1000)
-    {
-        if (HAL_UART_Receive(HC05_HUART, &ch, 1, 50) == HAL_OK)
-        {
-            if (idx < response_size - 1)
-            {
-                response[idx++] = ch;
-                response[idx] = '\0';
-            }
-
-			// Contar saltos de línea
-			if (ch == '\n')
-			{
-				newline_count++;
-				// Para comandos de consulta (con '?'), esperamos 2 líneas: datos + OK
-				// Para comandos de configuración, esperamos 1 línea: OK
-				if ((strstr(command, "?") != NULL && newline_count >= 2) ||
-				    (strstr(command, "?") == NULL && newline_count >= 1))
-				{
-					break;
-				}
-			}
-        }
-    }
-
-    if (strstr(response, "OK"))
-        return HC05_OK;
-
-    if (strstr(response, "ERROR"))
-        return HC05_ERROR;
-
-    return HC05_TIMEOUT;
-}
-
-
-/**
- * @brief Entra en modo AT
- */
-static HC05_Status_t HC05_EnterATMode(void)
-{
-	if(HC05_En_Port != NULL && HC05_En_Pin != 0)
-	{
-		//Poner el pin en HIGH para entrar en modo AT
-		HAL_GPIO_WritePin(HC05_En_Port, HC05_En_Pin, GPIO_PIN_SET);
-		HAL_Delay(500);
-	}
-
-	HC05_AT_Mode = true;
-	return HC05_OK;
-}
-
-/**
- * @brief Sale de modo AT
- */
-static HC05_Status_t HC05_ExitATMode(void)
-{
-	if(HC05_En_Port != NULL && HC05_En_Pin != 0)
-	{
-		//Poner el pin en LOW para salir en modo AT
-		HAL_GPIO_WritePin(HC05_En_Port, HC05_En_Pin, GPIO_PIN_RESET);
-		HAL_Delay(500);
-	}
-
-	HC05_AT_Mode = false;
-	return HC05_OK;
-}
-
-/**
- * @brief Limpia el buffer UART de datos residuales
- */
-static void HC05_FlushUART(void)
-{
-	uint8_t dummy;
-	// Leer hasta que no haya más datos o timeout
-	while(HAL_UART_Receive(HC05_HUART, &dummy, 1, 10) == HAL_OK)
-	{
-		// Descartar datos
-	}
+    return hc05_Receive(data, size, timeout);
 }
