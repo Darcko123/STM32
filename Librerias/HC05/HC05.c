@@ -205,7 +205,8 @@ static uint8_t hc05_FormatBindAddress(const char* address, char* out)
  * @param[out] response Buffer de respuesta (terminado en '\0').
  * @param response_size Tamaño del buffer de respuesta.
  *
- * @return HC05_Status_t OK si la respuesta contiene "OK", ERROR si contiene "ERROR", TIMEOUT si no llegó ninguna.
+ * @return HC05_Status_t OK si llegó la línea "OK", ERROR si la respuesta contiene "ERROR" o falló la UART,
+ *         TIMEOUT si no llegó ninguna.
  */
 static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint16_t response_size)
 {
@@ -229,7 +230,9 @@ static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint1
 
     while ((HAL_GetTick() - start) < HC05_RESPONSE_TIMEOUT_MS)
     {
-        if (hc05_Receive(&ch, 1U, HC05_BYTE_TIMEOUT_MS) != HC05_OK) { continue; }
+        HC05_Status_t rx = hc05_Receive(&ch, 1U, HC05_BYTE_TIMEOUT_MS);
+        if (rx == HC05_TIMEOUT) { continue; }
+        if (rx != HC05_OK)      { return rx; }
 
         if (idx < (response_size - 1U))
         {
@@ -239,7 +242,8 @@ static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint1
         if ((ch == '\n') && (++lines >= lines_expected)) { break; }
     }
 
-    if (strstr(response, "OK") != NULL)    { return HC05_OK;    }
+    // "OK" debe ser una línea propia, no parte del valor de una consulta (p. ej. "+NAME:BOOK")
+    if ((strncmp(response, "OK\r\n", 4U) == 0) || (strstr(response, "\nOK\r\n") != NULL)) { return HC05_OK; }
     if (strstr(response, "ERROR") != NULL) { return HC05_ERROR; }
 
     return HC05_TIMEOUT;
@@ -289,7 +293,7 @@ static HC05_Status_t hc05_QueryDigit(const char* command, const char* prefix, ui
     HC05_Status_t status = hc05_Query(command, prefix, value, sizeof(value));
     if (status != HC05_OK) { return status; }
 
-    if ((value[0] < '0') || (value[0] > (char)('0' + max))) { return HC05_ERROR; }
+    if ((value[0] < '0') || (value[0] > (char)('0' + max)) || (value[1] != '\0')) { return HC05_ERROR; }
 
     *digit = (uint8_t)(value[0] - '0');
 
@@ -544,10 +548,7 @@ HC05_Status_t HC05_SetPin(const char* pin)
     // Formato estándar con comillas; algunos firmwares solo lo aceptan sin ellas
     (void)snprintf(command, sizeof(command), "AT+PSWD=\"%s\"", pin);
     HC05_Status_t status = hc05_Command(command);
-    if ((status == HC05_OK) || (status == HC05_NOT_INITIALIZED) || (status == HC05_WRONG_MODE))
-    {
-        return status;
-    }
+    if (status != HC05_ERROR) { return status; }
 
     (void)snprintf(command, sizeof(command), "AT+PSWD=%s", pin);
     return hc05_Command(command);
@@ -573,6 +574,10 @@ HC05_Status_t HC05_GetPin(char* pin)
     {
         if ((digits[i] < '0') || (digits[i] > '9')) { return HC05_ERROR; }
     }
+
+    // Rechazar PINs de más de 4 dígitos en vez de devolverlos truncados
+    char end = digits[HC05_PIN_SIZE - 1U];
+    if ((end != '\0') && (end != '"')) { return HC05_ERROR; }
 
     memcpy(pin, digits, HC05_PIN_SIZE - 1U);
     pin[HC05_PIN_SIZE - 1U] = '\0';
