@@ -288,10 +288,11 @@ HC05_Status_t HC05_GetConnectMode(HC05_ConnectMode_t* mode);
 /**
  * @brief Establece la dirección fija a la que se conecta el módulo (AT+BIND=).
  *
- * @param address Dirección Bluetooth (formato "XX:XX:XX:XX:XX:XX").
+ * @param address Dirección Bluetooth "NAP:UAP:LAP" o "NAP,UAP,LAP" en hexadecimal
+ *                (p. ej. "98d3:31:fb1234", tal como la devuelve HC05_GetAddress).
  *
  * @return HC05_OK si el módulo aceptó la dirección.
- * @return HC05_INVALID_PARAM si address es NULL o no mide 17 caracteres.
+ * @return HC05_INVALID_PARAM si address es NULL o no tiene 3 campos hex de hasta 4, 2 y 6 dígitos.
  * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
  * @return HC05_WRONG_MODE si el módulo está en modo datos.
  * @return HC05_TIMEOUT si el módulo no respondió a tiempo.

@@ -10,6 +10,7 @@
 
 #include "HC05.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -149,6 +150,50 @@ static uint8_t hc05_IsValidBaudrate(uint32_t baudrate)
     }
 
     return 0U;
+}
+
+/**
+ * @brief Convierte una dirección "NAP:UAP:LAP" o "NAP,UAP,LAP" al formato de AT+BIND.
+ *
+ * Campos hexadecimales de hasta 4, 2 y 6 dígitos (el módulo omite ceros a la
+ * izquierda en AT+ADDR?). Los separadores se reescriben como ','.
+ *
+ * @param address  Dirección de entrada.
+ * @param[out] out Buffer de al menos 15 bytes ("1234,56,abcdef" + '\0').
+ *
+ * @return 1 si la dirección es válida, 0 en caso contrario.
+ */
+static uint8_t hc05_FormatBindAddress(const char* address, char* out)
+{
+    static const uint8_t max_digits[3] = { 4U, 2U, 6U };
+    uint8_t field  = 0U;
+    uint8_t digits = 0U;
+    size_t  i;
+
+    for (i = 0U; address[i] != '\0'; i++)
+    {
+        char c = address[i];
+
+        if ((c == ':') || (c == ','))
+        {
+            if ((digits == 0U) || (++field > 2U)) { return 0U; }
+            digits = 0U;
+            out[i] = ',';
+        }
+        else if (isxdigit((unsigned char)c) && (++digits <= max_digits[field]))
+        {
+            out[i] = c;
+        }
+        else
+        {
+            return 0U;
+        }
+    }
+
+    if ((field != 2U) || (digits == 0U)) { return 0U; }
+
+    out[i] = '\0';
+    return 1U;
 }
 
 /**
@@ -594,10 +639,11 @@ HC05_Status_t HC05_GetConnectMode(HC05_ConnectMode_t* mode)
  */
 HC05_Status_t HC05_SetFixedAddressToConnect(const char* address)
 {
-    if ((address == NULL) || (strlen(address) != 17U)) { return HC05_INVALID_PARAM; }
+    char bind[15];
+    if ((address == NULL) || !hc05_FormatBindAddress(address, bind)) { return HC05_INVALID_PARAM; }
 
     char command[HC05_BUFFER_SIZE];
-    (void)snprintf(command, sizeof(command), "AT+BIND=%s", address);
+    (void)snprintf(command, sizeof(command), "AT+BIND=%s", bind);
 
     return hc05_Command(command);
 }
