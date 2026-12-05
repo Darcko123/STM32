@@ -319,7 +319,7 @@ static HC05_Status_t hc05_Command(const char* command)
  * @return HC05_Status_t Estado de la operación.
  */
 HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
-                        GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin,
+                        GPIO_TypeDef* En_GPIOx, uint16_t En_Pin,
                         GPIO_TypeDef* Power_GPIOx, uint16_t Power_Pin)
 {
     // 1. Validar parámetros
@@ -332,27 +332,24 @@ HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
     }
 
     HC05_huart     = huart;
-    HC05_EnPort    = GPIOx;
-    HC05_EnPin     = GPIO_Pin;
+    HC05_EnPort    = En_GPIOx;
+    HC05_EnPin     = En_Pin;
     HC05_PowerPort = Power_GPIOx;
     HC05_PowerPin  = Power_Pin;
 
     // 3. Arrancar el módulo con EN en alto para que entre en modo AT
-    if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
-    {
-        hc05_EnterATMode();
+    hc05_EnterATMode();   // No hace nada si EN no se controla
 
-        if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
-        {
-            HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
-            HAL_Delay(500U);
-            HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_SET);
-            HAL_Delay(1500U);   // Esperar a que arranque en modo AT
-        }
-        else
-        {
-            HAL_Delay(2000U);   // Tiempo para reconectar VCC a mano
-        }
+    if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
+    {
+        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
+        HAL_Delay(500U);
+        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_SET);
+        HAL_Delay(1500U);   // Esperar a que arranque en modo AT
+    }
+    else if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
+    {
+        HAL_Delay(2000U);   // Tiempo para reconectar VCC a mano
     }
 
     HC05_ATMode = 1U;

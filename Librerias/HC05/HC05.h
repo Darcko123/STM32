@@ -88,8 +88,8 @@ extern "C" {
  * responda a "AT". Si ya estaba inicializado, desinicializa primero.
  *
  * @param huart       Handle de la UART ya inicializada por CubeMX.
- * @param GPIOx       Puerto del pin EN/KEY (NULL si no se controla).
- * @param GPIO_Pin    Pin EN/KEY (0 si no se controla).
+ * @param En_GPIOx    Puerto del pin EN/KEY (NULL si no se controla).
+ * @param En_Pin      Pin EN/KEY (0 si no se controla).
  * @param Power_GPIOx Puerto del pin de alimentación (NULL si no se controla).
  * @param Power_Pin   Pin de alimentación (0 si no se controla).
  *
@@ -101,7 +101,7 @@ extern "C" {
  * @note Sin pin de alimentación espera 2 s para reconectar VCC a mano con EN en alto.
  */
 HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
-                        GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin,
+                        GPIO_TypeDef* En_GPIOx, uint16_t En_Pin,
                         GPIO_TypeDef* Power_GPIOx, uint16_t Power_Pin);
 
 /**
