@@ -35,6 +35,16 @@ static uint16_t             HC05_PowerPin    = 0U;   /**< Pin de alimentación *
 static uint8_t              HC05_ATMode      = 0U;   /**< 1 en modo AT, 0 en modo datos */
 static uint8_t              HC05_Initialized = 0U;   /**< Bandera de módulo inicializado */
 
+/* Recepción por IT en modo datos: el ISR escribe en Head y el código principal lee
+ * en Tail (un productor, un consumidor). Volatile también el buffer para que el
+ * compilador no reordene la escritura del byte después de la de Head */
+static volatile uint8_t     HC05_RxBuffer[HC05_RX_BUFFER_SIZE];  /**< Buffer circular de modo datos */
+static volatile uint16_t    HC05_RxHead      = 0U;   /**< Siguiente posición a escribir (ISR) */
+static volatile uint16_t    HC05_RxTail      = 0U;   /**< Siguiente posición a leer */
+static volatile uint32_t    HC05_RxTick      = 0U;   /**< HAL_GetTick() del último byte recibido */
+static volatile uint8_t     HC05_RxActive    = 0U;   /**< 1 con la recepción por IT armada */
+static uint8_t              HC05_RxByte;             /**< Destino de HAL_UART_Receive_IT */
+
 /** Baudrates de AT+UART, en el orden en que HC05_Init los prueba: 38400 es el modo AT
  *  del HC-05 original; en clones el modo AT usa el baudrate configurado con AT+UART */
 static const uint32_t HC05_Baudrates[] = { HC05_AT_BAUDRATE, 9600U, 115200U, 57600U, 19200U, 4800U, 2400U, 1200U };
@@ -178,10 +188,73 @@ static void hc05_PowerCycle(GPIO_PinState en)
 }
 
 /**
+ * @brief Arma la recepción por IT de modo datos con el buffer circular vacío.
+ *
+ * @return HC05_Status_t ERROR si la HAL no pudo armar la recepción.
+ */
+static HC05_Status_t hc05_StartRx(void)
+{
+    HC05_RxHead = 0U;
+    HC05_RxTail = 0U;
+    HC05_RxTick = HAL_GetTick();
+
+    // Si llegó algo desde el último flush, ORE ya está activo y la HAL del F4 lo
+    // trata como error bloqueante: abortaría la recepción nada más armarla
+    __HAL_UART_CLEAR_OREFLAG(HC05_huart);
+
+    // Activa antes de armar: el primer byte puede llegar antes de que Receive_IT retorne
+    HC05_RxActive = 1U;
+    if (HAL_UART_Receive_IT(HC05_huart, &HC05_RxByte, 1U) != HAL_OK)
+    {
+        HC05_RxActive = 0U;
+        return HC05_ERROR;
+    }
+
+    return HC05_OK;
+}
+
+/**
+ * @brief Desarma la recepción por IT. Obligatorio antes de HAL_UART_DeInit: este
+ *        deja RXNEIE activo y, tras el siguiente HAL_UART_Init, la IRQ se dispararía sin fin.
+ */
+static void hc05_StopRx(void)
+{
+    if (HC05_RxActive != 1U) { return; }
+
+    HC05_RxActive = 0U;     // Antes de abortar: los callbacks ya no rearman
+    (void)HAL_UART_AbortReceive_IT(HC05_huart);
+}
+
+/**
+ * @brief Bytes pendientes en el buffer circular.
+ */
+static uint16_t hc05_RxCount(void)
+{
+    return (uint16_t)((HC05_RxHead + HC05_RX_BUFFER_SIZE - HC05_RxTail) % HC05_RX_BUFFER_SIZE);
+}
+
+/**
+ * @brief Saca count bytes del buffer circular (count <= hc05_RxCount()).
+ */
+static void hc05_RxRead(uint8_t* data, uint16_t count)
+{
+    uint16_t tail = HC05_RxTail;
+
+    for (uint16_t i = 0U; i < count; i++)
+    {
+        data[i] = HC05_RxBuffer[tail];
+        tail = (uint16_t)((tail + 1U) % HC05_RX_BUFFER_SIZE);
+    }
+
+    HC05_RxTail = tail;     // Se publica al final: el ISR no reutiliza huecos aún sin leer
+}
+
+/**
  * @brief Pone EN en bajo, apaga la alimentación (si se controla) y olvida el hardware.
  */
 static void hc05_Release(void)
 {
+    hc05_StopRx();
     hc05_ExitATMode();
 
     if (hc05_HasPower()) { hc05_PowerOff(); }
@@ -805,8 +878,12 @@ HC05_Status_t HC05_EnterDataMode(uint32_t baudrate)
         HAL_Delay(1500U);   // Esperar el arranque en modo datos
     }
 
-    // 3. Reconfigurar la UART del MCU al baudrate de datos
-    return hc05_ConfigUART(baudrate);
+    // 3. Reconfigurar la UART del MCU al baudrate de datos (descarta lo del arranque)
+    HC05_Status_t status = hc05_ConfigUART(baudrate);
+    if (status != HC05_OK) { return status; }
+
+    // 4. Desde aquí todo lo que llegue se guarda en el buffer circular por IT
+    return hc05_StartRx();
 }
 
 /**
@@ -830,11 +907,20 @@ HC05_Status_t HC05_SendData(const uint8_t* data, uint16_t size)
  */
 HC05_Status_t HC05_ReceiveData(uint8_t* data, uint16_t size, uint32_t timeout)
 {
-    if ((data == NULL) || (size == 0U)) { return HC05_INVALID_PARAM;   }
-    if (HC05_Initialized != 1U)         { return HC05_NOT_INITIALIZED; }
-    if (HC05_ATMode != 0U)              { return HC05_WRONG_MODE;      }
+    // El buffer circular guarda como mucho HC05_RX_BUFFER_SIZE - 1 bytes
+    if ((data == NULL) || (size == 0U) || (size >= HC05_RX_BUFFER_SIZE)) { return HC05_INVALID_PARAM; }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+    if (HC05_ATMode != 0U)      { return HC05_WRONG_MODE;      }
 
-    return hc05_Receive(data, size, timeout);
+    uint32_t start = HAL_GetTick();
+
+    while (hc05_RxCount() < size)
+    {
+        if ((HAL_GetTick() - start) >= timeout) { return HC05_TIMEOUT; }  // Lo recibido se queda en el buffer
+    }
+
+    hc05_RxRead(data, size);
+    return HC05_OK;
 }
 
 /**
@@ -849,13 +935,63 @@ HC05_Status_t HC05_ReceiveMessage(uint8_t* data, uint16_t size, uint16_t* len, u
     if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
     if (HC05_ATMode != 0U)      { return HC05_WRONG_MODE;      }
 
-    // ponytail: bloqueante; si el MCU tarda en volver a llamar, los bytes que llegan
-    // entretanto se pierden. Para flujos continuos usar recepción por IT/DMA.
-    HAL_StatusTypeDef hal = HAL_UARTEx_ReceiveToIdle(HC05_huart, data, size, len, timeout);
+    // Lo más que puede juntar el buffer circular; si no, un flujo sin pausas nunca terminaría
+    uint16_t full  = (size < HC05_RX_BUFFER_SIZE) ? size : (uint16_t)(HC05_RX_BUFFER_SIZE - 1U);
+    uint32_t start = HAL_GetTick();
 
-    if (*len > 0U)          { return HC05_OK;      }  // También si venció el timeout a mitad del mensaje
-    if (hal == HAL_TIMEOUT) { return HC05_TIMEOUT; }
-    if (hal != HAL_OK)      { return HC05_ERROR;   }
+    for (;;)
+    {
+        // count antes que RxTick: si entra un byte entre ambas lecturas, el tick es
+        // nuevo y el mensaje aún no se da por terminado
+        uint16_t count = hc05_RxCount();
 
-    return HC05_TIMEOUT;
+        // Mensaje completo: llena data o la línea lleva HC05_MSG_GAP_MS sin bytes nuevos.
+        // El hueco (y no el IDLE de la USART) une los trozos en que el HC-05 parte el mensaje
+        if ((count >= full) || ((count > 0U) && ((HAL_GetTick() - HC05_RxTick) >= HC05_MSG_GAP_MS)))
+        {
+            if (count > size) { count = size; }
+            hc05_RxRead(data, count);
+            *len = count;
+            return HC05_OK;
+        }
+
+        // Un mensaje a medias se queda en el buffer para la siguiente llamada
+        if ((HAL_GetTick() - start) >= timeout) { return HC05_TIMEOUT; }
+    }
+}
+
+/**
+ * @brief Guarda el byte recibido en el buffer circular y rearma la recepción.
+ */
+void HC05_UART_RxCpltCallback(UART_HandleTypeDef* huart)
+{
+    if ((HC05_RxActive != 1U) || (huart != HC05_huart)) { return; }
+
+    uint16_t next = (uint16_t)((HC05_RxHead + 1U) % HC05_RX_BUFFER_SIZE);
+
+    // ponytail: con el buffer lleno se descartan los bytes nuevos sin aviso;
+    // añadir un contador de perdidos si hace falta detectarlo
+    if (next != HC05_RxTail)
+    {
+        HC05_RxBuffer[HC05_RxHead] = HC05_RxByte;
+        HC05_RxHead = next;
+    }
+    HC05_RxTick = HAL_GetTick();
+
+    (void)HAL_UART_Receive_IT(huart, &HC05_RxByte, 1U);
+}
+
+/**
+ * @brief Rearma la recepción si la HAL la abortó por un error bloqueante (ORE).
+ */
+void HC05_UART_ErrorCallback(UART_HandleTypeDef* huart)
+{
+    if ((HC05_RxActive != 1U) || (huart != HC05_huart)) { return; }
+
+    // Con ruido o framing la HAL sigue recibiendo (RxState en BUSY_RX): no se toca
+    if (huart->RxState == HAL_UART_STATE_READY)
+    {
+        __HAL_UART_CLEAR_OREFLAG(huart);
+        (void)HAL_UART_Receive_IT(huart, &HC05_RxByte, 1U);
+    }
 }

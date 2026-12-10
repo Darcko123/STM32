@@ -7,6 +7,12 @@
  * HC05_EnterDataMode() lo pasa a modo datos (Bluetooth transparente). Para
  * volver a modo AT hay que llamar de nuevo a HC05_Init().
  *
+ * En modo AT la UART se usa por polling. En modo datos la recepción es por
+ * interrupción byte a byte hacia un buffer circular: requiere la interrupción
+ * global de la UART habilitada en CubeMX (NVIC) y llamar a
+ * HC05_UART_RxCpltCallback() / HC05_UART_ErrorCallback() desde
+ * HAL_UART_RxCpltCallback() / HAL_UART_ErrorCallback().
+ *
  * @author Daniel Ruiz
  * @date Sep 24, 2025
  * @version 1.2
@@ -28,6 +34,14 @@
 
 #ifndef HC05_TIMEOUT_MS
 #define HC05_TIMEOUT_MS     2000U       /**< Timeout de transmisión UART en ms (redefinible antes de incluir) */
+#endif
+
+#ifndef HC05_RX_BUFFER_SIZE
+#define HC05_RX_BUFFER_SIZE 256U        /**< Buffer circular de modo datos; guarda hasta SIZE-1 bytes (redefinible) */
+#endif
+
+#ifndef HC05_MSG_GAP_MS
+#define HC05_MSG_GAP_MS     20U         /**< Pausa sin bytes que cierra un mensaje en HC05_ReceiveMessage (redefinible) */
 #endif
 
 #define HC05_BUFFER_SIZE    64U         /**< Tamaño de los buffers de comando y respuesta AT */
@@ -351,7 +365,8 @@ HC05_Status_t HC05_GetDataBaudrate(uint32_t* baudrate);
  *
  * Pone EN en bajo y reinicia el módulo para que arranque en modo datos: corta la
  * alimentación si se controla (pin Power de HC05_Init) o, si no, envía AT+RESET.
- * Después reconfigura la UART del MCU al baudrate indicado.
+ * Después reconfigura la UART del MCU al baudrate indicado y arma la recepción
+ * por interrupción hacia el buffer circular (vacío).
  *
  * @param baudrate Baudrate del modo datos (el configurado con HC05_SetDataBaudrate).
  *
@@ -360,7 +375,7 @@ HC05_Status_t HC05_GetDataBaudrate(uint32_t* baudrate);
  * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
  * @return HC05_WRONG_MODE si el módulo ya está en modo datos.
  * @return HC05_TIMEOUT si la UART no respondió a tiempo al reconfigurarla.
- * @return HC05_ERROR si falla la reconfiguración de la UART.
+ * @return HC05_ERROR si falla la reconfiguración de la UART o no se pudo armar la recepción por IT.
  */
 HC05_Status_t HC05_EnterDataMode(uint32_t baudrate);
 
@@ -380,41 +395,64 @@ HC05_Status_t HC05_EnterDataMode(uint32_t baudrate);
 HC05_Status_t HC05_SendData(const uint8_t* data, uint16_t size);
 
 /**
- * @brief Recibe datos por Bluetooth (solo en modo datos, bloqueante).
+ * @brief Lee exactamente size bytes del buffer circular (solo en modo datos).
+ *
+ * Espera hasta timeout ms a que haya size bytes. Si no llegan, no consume nada:
+ * lo recibido sigue en el buffer para la siguiente llamada.
  *
  * @param[out] data    Buffer de destino.
- * @param size         Cantidad exacta de bytes a recibir.
- * @param timeout      Timeout en ms.
+ * @param size         Cantidad exacta de bytes a leer (1 a HC05_RX_BUFFER_SIZE - 1).
+ * @param timeout      Timeout en ms (0 = no bloquea).
  *
- * @return HC05_OK si se recibieron size bytes.
- * @return HC05_INVALID_PARAM si data es NULL o size es 0.
+ * @return HC05_OK si se leyeron size bytes.
+ * @return HC05_INVALID_PARAM si data es NULL, size es 0 o size >= HC05_RX_BUFFER_SIZE.
  * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
  * @return HC05_WRONG_MODE si el módulo está en modo AT.
- * @return HC05_TIMEOUT si no llegaron size bytes en timeout ms.
- * @return HC05_ERROR para cualquier otro fallo del HAL.
+ * @return HC05_TIMEOUT si no había size bytes en timeout ms.
  */
 HC05_Status_t HC05_ReceiveData(uint8_t* data, uint16_t size, uint32_t timeout);
 
 /**
- * @brief Recibe un mensaje de longitud desconocida (solo en modo datos).
+ * @brief Lee un mensaje de longitud desconocida del buffer circular (solo en modo datos).
  *
- * Lee hasta que la línea queda en reposo (IDLE) tras el último byte, hasta llenar
- * size bytes o hasta timeout. A diferencia de leer byte a byte, no pierde bytes
- * por overrun mientras llega el mensaje.
+ * Un mensaje termina cuando la línea lleva HC05_MSG_GAP_MS sin bytes nuevos o
+ * cuando llenaría data. La pausa une los trozos en que el HC-05 entrega un
+ * mensaje largo. Si el mensaje no se completa en timeout ms, se queda en el
+ * buffer y lo entrega una llamada posterior: con timeout 0 se puede consultar
+ * en cada vuelta del bucle principal sin bloquearlo.
  *
  * @param[out] data    Buffer de destino.
  * @param size         Tamaño de data.
- * @param[out] len     Bytes recibidos (0 si no llegó nada).
- * @param timeout      Timeout en ms.
+ * @param[out] len     Bytes leídos (0 si no hay mensaje completo).
+ * @param timeout      Timeout en ms (0 = no bloquea).
  *
- * @return HC05_OK si se recibió al menos un byte.
+ * @return HC05_OK si se leyó un mensaje (al menos un byte).
  * @return HC05_INVALID_PARAM si data o len es NULL o size es 0.
  * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
  * @return HC05_WRONG_MODE si el módulo está en modo AT.
- * @return HC05_TIMEOUT si no llegó ningún byte en timeout ms.
- * @return HC05_ERROR para cualquier otro fallo del HAL.
+ * @return HC05_TIMEOUT si no hubo un mensaje completo en timeout ms.
  */
 HC05_Status_t HC05_ReceiveMessage(uint8_t* data, uint16_t size, uint16_t* len, uint32_t timeout);
+
+/**
+ * @brief Manejador de recepción UART completa: llamar desde HAL_UART_RxCpltCallback.
+ *
+ * Guarda el byte en el buffer circular y rearma la recepción. Ignora otras UART
+ * y no hace nada fuera del modo datos.
+ *
+ * @param huart Handle UART que pasa la HAL al callback.
+ */
+void HC05_UART_RxCpltCallback(UART_HandleTypeDef* huart);
+
+/**
+ * @brief Manejador de errores UART: llamar desde HAL_UART_ErrorCallback.
+ *
+ * Un overrun (ORE) hace que la HAL aborte la recepción por IT; esta función la
+ * rearma. Con errores no bloqueantes (ruido, framing) la HAL sigue recibiendo.
+ *
+ * @param huart Handle UART que pasa la HAL al callback.
+ */
+void HC05_UART_ErrorCallback(UART_HandleTypeDef* huart);
 
 #ifdef __cplusplus
 }
