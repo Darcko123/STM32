@@ -333,10 +333,25 @@ HC05_Status_t HC05_GetFixedAddressConnected(char* address);
 HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate);
 
 /**
+ * @brief Obtiene el baudrate del modo datos guardado en el módulo (AT+UART?).
+ *
+ * @param[out] baudrate Baudrate leído.
+ *
+ * @return HC05_OK si se leyó el baudrate.
+ * @return HC05_INVALID_PARAM si baudrate es NULL.
+ * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
+ * @return HC05_WRONG_MODE si el módulo está en modo datos.
+ * @return HC05_TIMEOUT si el módulo no respondió a tiempo.
+ * @return HC05_ERROR si el módulo respondió ERROR o la respuesta no es "baud,stop,paridad".
+ */
+HC05_Status_t HC05_GetDataBaudrate(uint32_t* baudrate);
+
+/**
  * @brief Pasa el módulo a modo datos (comunicación Bluetooth normal).
  *
- * Pone EN en bajo, envía AT+RESET para que el módulo rearranque en modo datos y
- * reconfigura la UART del MCU al baudrate indicado.
+ * Pone EN en bajo y reinicia el módulo para que arranque en modo datos: corta la
+ * alimentación si se controla (pin Power de HC05_Init) o, si no, envía AT+RESET.
+ * Después reconfigura la UART del MCU al baudrate indicado.
  *
  * @param baudrate Baudrate del modo datos (el configurado con HC05_SetDataBaudrate).
  *
@@ -379,6 +394,27 @@ HC05_Status_t HC05_SendData(const uint8_t* data, uint16_t size);
  * @return HC05_ERROR para cualquier otro fallo del HAL.
  */
 HC05_Status_t HC05_ReceiveData(uint8_t* data, uint16_t size, uint32_t timeout);
+
+/**
+ * @brief Recibe un mensaje de longitud desconocida (solo en modo datos).
+ *
+ * Lee hasta que la línea queda en reposo (IDLE) tras el último byte, hasta llenar
+ * size bytes o hasta timeout. A diferencia de leer byte a byte, no pierde bytes
+ * por overrun mientras llega el mensaje.
+ *
+ * @param[out] data    Buffer de destino.
+ * @param size         Tamaño de data.
+ * @param[out] len     Bytes recibidos (0 si no llegó nada).
+ * @param timeout      Timeout en ms.
+ *
+ * @return HC05_OK si se recibió al menos un byte.
+ * @return HC05_INVALID_PARAM si data o len es NULL o size es 0.
+ * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
+ * @return HC05_WRONG_MODE si el módulo está en modo AT.
+ * @return HC05_TIMEOUT si no llegó ningún byte en timeout ms.
+ * @return HC05_ERROR para cualquier otro fallo del HAL.
+ */
+HC05_Status_t HC05_ReceiveMessage(uint8_t* data, uint16_t size, uint16_t* len, uint32_t timeout);
 
 #ifdef __cplusplus
 }

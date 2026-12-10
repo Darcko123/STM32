@@ -12,6 +12,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // ============================================================================
@@ -140,16 +141,50 @@ static void hc05_ExitATMode(void)
 }
 
 /**
+ * @brief Indica si la alimentación del módulo se controla desde el MCU.
+ */
+static uint8_t hc05_HasPower(void)
+{
+    return ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U)) ? 1U : 0U;
+}
+
+/**
+ * @brief Corta VCC del módulo. Antes libera la UART (TX queda como entrada flotante):
+ *        si no, el TX en alto alimenta el módulo a medias por RXD y no se reinicia.
+ */
+static void hc05_PowerOff(void)
+{
+    (void)HAL_UART_DeInit(HC05_huart);
+    HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
+}
+
+/**
+ * @brief Reinicia el módulo cortando VCC y lo arranca con EN en el nivel indicado.
+ *        La UART queda liberada: hay que llamar a hc05_ConfigUART después.
+ *
+ * @param en GPIO_PIN_SET para arrancar en modo AT, GPIO_PIN_RESET para modo datos.
+ */
+static void hc05_PowerCycle(GPIO_PinState en)
+{
+    uint8_t has_en = ((HC05_EnPort != NULL) && (HC05_EnPin != 0U)) ? 1U : 0U;
+
+    hc05_PowerOff();
+    // EN en alto mientras no hay VCC también alimenta el módulo a medias (por KEY)
+    if (has_en) { HAL_GPIO_WritePin(HC05_EnPort, HC05_EnPin, GPIO_PIN_RESET); }
+    HAL_Delay(500U);
+    if (has_en) { HAL_GPIO_WritePin(HC05_EnPort, HC05_EnPin, en); }
+    HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_SET);
+    HAL_Delay(1500U);   // Esperar el arranque
+}
+
+/**
  * @brief Pone EN en bajo, apaga la alimentación (si se controla) y olvida el hardware.
  */
 static void hc05_Release(void)
 {
     hc05_ExitATMode();
 
-    if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
-    {
-        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
-    }
+    if (hc05_HasPower()) { hc05_PowerOff(); }
 
     HC05_huart       = NULL;
     HC05_EnPort      = NULL;
@@ -388,12 +423,9 @@ HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
     // 3. Arrancar el módulo con EN en alto para que entre en modo AT
     hc05_EnterATMode();   // No hace nada si EN no se controla
 
-    if ((HC05_PowerPort != NULL) && (HC05_PowerPin != 0U))
+    if (hc05_HasPower())
     {
-        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_RESET);
-        HAL_Delay(500U);
-        HAL_GPIO_WritePin(HC05_PowerPort, HC05_PowerPin, GPIO_PIN_SET);
-        HAL_Delay(1500U);   // Esperar a que arranque en modo AT
+        hc05_PowerCycle(GPIO_PIN_SET);  // Arranca en modo AT; la UART se configura en el paso 4
     }
     else if ((HC05_EnPort != NULL) && (HC05_EnPin != 0U))
     {
@@ -724,6 +756,28 @@ HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate)
 }
 
 /**
+ * @brief Obtiene el baudrate del modo datos.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_GetDataBaudrate(uint32_t* baudrate)
+{
+    if (baudrate == NULL)       { return HC05_INVALID_PARAM;   }
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+
+    char value[24];     // "115200,0,0"
+    HC05_Status_t status = hc05_Query("AT+UART?", "+UART", value, sizeof(value));
+    if (status != HC05_OK) { return status; }
+
+    char* end;
+    unsigned long baud = strtoul(value, &end, 10);
+    if ((end == value) || (*end != ',')) { return HC05_ERROR; }
+
+    *baudrate = (uint32_t)baud;
+    return HC05_OK;
+}
+
+/**
  * @brief Pasa el módulo a modo datos.
  *
  * @return HC05_Status_t Estado de la operación.
@@ -734,14 +788,22 @@ HC05_Status_t HC05_EnterDataMode(uint32_t baudrate)
     if (HC05_Initialized != 1U)          { return HC05_NOT_INITIALIZED; }
     if (HC05_ATMode != 1U)               { return HC05_WRONG_MODE;      }
 
-    // 1. EN en bajo ANTES del reset: en modo AT completo (EN alto al arrancar) el
-    //    módulo sigue aceptando comandos y rearranca en modo datos sin carrera.
+    // 1. EN en bajo ANTES del reinicio: el módulo arranca en modo datos sin carrera
     hc05_ExitATMode();
 
-    // 2. Se envía directo (hc05_SendCommand exige modo AT) y se ignora la respuesta:
-    //    el módulo puede reiniciarse antes de que llegue el "OK".
-    (void)hc05_Transmit((const uint8_t*)"AT+RESET\r\n", 10U, HC05_TIMEOUT_MS);
-    HAL_Delay(1000U);   // Esperar el arranque en modo datos
+    // 2. Reiniciar el módulo. Con alimentación controlada se corta VCC: funciona con
+    //    cualquier firmware (algunos clones aceptan AT+RESET pero no se reinician)
+    if (hc05_HasPower())
+    {
+        hc05_PowerCycle(GPIO_PIN_RESET);
+    }
+    else
+    {
+        // Se envía directo (hc05_SendCommand exige modo AT) y se ignora la respuesta:
+        // el módulo puede reiniciarse antes de que llegue el "OK"
+        (void)hc05_Transmit((const uint8_t*)"AT+RESET\r\n", 10U, HC05_TIMEOUT_MS);
+        HAL_Delay(1500U);   // Esperar el arranque en modo datos
+    }
 
     // 3. Reconfigurar la UART del MCU al baudrate de datos
     return hc05_ConfigUART(baudrate);
@@ -773,4 +835,27 @@ HC05_Status_t HC05_ReceiveData(uint8_t* data, uint16_t size, uint32_t timeout)
     if (HC05_ATMode != 0U)              { return HC05_WRONG_MODE;      }
 
     return hc05_Receive(data, size, timeout);
+}
+
+/**
+ * @brief Recibe un mensaje de longitud desconocida.
+ *
+ * @return HC05_Status_t Estado de la operación.
+ */
+HC05_Status_t HC05_ReceiveMessage(uint8_t* data, uint16_t size, uint16_t* len, uint32_t timeout)
+{
+    if ((data == NULL) || (len == NULL) || (size == 0U)) { return HC05_INVALID_PARAM; }
+    *len = 0U;
+    if (HC05_Initialized != 1U) { return HC05_NOT_INITIALIZED; }
+    if (HC05_ATMode != 0U)      { return HC05_WRONG_MODE;      }
+
+    // ponytail: bloqueante; si el MCU tarda en volver a llamar, los bytes que llegan
+    // entretanto se pierden. Para flujos continuos usar recepción por IT/DMA.
+    HAL_StatusTypeDef hal = HAL_UARTEx_ReceiveToIdle(HC05_huart, data, size, len, timeout);
+
+    if (*len > 0U)          { return HC05_OK;      }  // También si venció el timeout a mitad del mensaje
+    if (hal == HAL_TIMEOUT) { return HC05_TIMEOUT; }
+    if (hal != HAL_OK)      { return HC05_ERROR;   }
+
+    return HC05_TIMEOUT;
 }
