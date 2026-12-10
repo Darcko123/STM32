@@ -85,7 +85,8 @@ extern "C" {
  *
  * Pone EN en alto, reinicia la alimentación (si hay pin de control), configura
  * la UART a 38400 (y luego 9600 como alternativa) y verifica que el módulo
- * responda a "AT". Si ya estaba inicializado, desinicializa primero.
+ * responda a "AT". Si ya estaba inicializado, desinicializa primero. Si falla,
+ * deja EN en bajo y apaga la alimentación (si se controla).
  *
  * @param huart       Handle de la UART ya inicializada por CubeMX.
  * @param En_GPIOx    Puerto del pin EN/KEY (NULL si no se controla).
@@ -331,7 +332,7 @@ HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate);
 /**
  * @brief Pasa el módulo a modo datos (comunicación Bluetooth normal).
  *
- * Envía AT+RESET, pone EN en bajo antes de que el módulo rearranque y
+ * Pone EN en bajo, envía AT+RESET para que el módulo rearranque en modo datos y
  * reconfigura la UART del MCU al baudrate indicado.
  *
  * @param baudrate Baudrate del modo datos (el configurado con HC05_SetDataBaudrate).
