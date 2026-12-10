@@ -18,10 +18,9 @@
 // MACROS PRIVADAS
 // ============================================================================
 
-#define HC05_AT_BAUDRATE_ALT        9600U   /**< Baudrate AT alternativo (algunos módulos) */
 #define HC05_RESPONSE_TIMEOUT_MS    1000U   /**< Tiempo máximo esperando la respuesta a un comando AT */
 #define HC05_BYTE_TIMEOUT_MS        50U     /**< Timeout de lectura de cada byte de la respuesta */
-#define HC05_INIT_RETRIES           5U      /**< Intentos de "AT" por baudrate en HC05_Init */
+#define HC05_INIT_PASSES            2U      /**< Pasadas de "AT" por todos los baudrates en HC05_Init */
 
 // ============================================================================
 // VARIABLES PRIVADAS
@@ -34,6 +33,11 @@ static GPIO_TypeDef*        HC05_PowerPort   = NULL; /**< Puerto del pin de alim
 static uint16_t             HC05_PowerPin    = 0U;   /**< Pin de alimentación */
 static uint8_t              HC05_ATMode      = 0U;   /**< 1 en modo AT, 0 en modo datos */
 static uint8_t              HC05_Initialized = 0U;   /**< Bandera de módulo inicializado */
+
+/** Baudrates de AT+UART, en el orden en que HC05_Init los prueba: 38400 es el modo AT
+ *  del HC-05 original; en clones el modo AT usa el baudrate configurado con AT+UART */
+static const uint32_t HC05_Baudrates[] = { HC05_AT_BAUDRATE, 9600U, 115200U, 57600U, 19200U, 4800U, 2400U, 1200U };
+#define HC05_BAUDRATE_COUNT (sizeof(HC05_Baudrates) / sizeof(HC05_Baudrates[0]))
 
 // ============================================================================
 // FUNCIONES PRIVADAS
@@ -162,11 +166,9 @@ static void hc05_Release(void)
  */
 static uint8_t hc05_IsValidBaudrate(uint32_t baudrate)
 {
-    static const uint32_t valid[] = { 1200U, 2400U, 4800U, 9600U, 19200U, 38400U, 57600U, 115200U };
-
-    for (uint8_t i = 0U; i < (sizeof(valid) / sizeof(valid[0])); i++)
+    for (uint8_t i = 0U; i < HC05_BAUDRATE_COUNT; i++)
     {
-        if (baudrate == valid[i]) { return 1U; }
+        if (baudrate == HC05_Baudrates[i]) { return 1U; }
     }
 
     return 0U;
@@ -240,7 +242,7 @@ static uint8_t hc05_LineIsOK(const char* line)
  * @param[out] response Buffer de respuesta (terminado en '\0').
  * @param response_size Tamaño del buffer de respuesta.
  *
- * @return HC05_Status_t OK si llegó la línea "OK", ERROR si la respuesta contiene "ERROR" o falló la UART,
+ * @return HC05_Status_t OK si llegó la línea "OK", ERROR si una línea contiene "ERROR", empieza por "FAIL" o falló la UART,
  *         TIMEOUT si no llegó ninguna.
  */
 static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint16_t response_size)
@@ -279,7 +281,8 @@ static HC05_Status_t hc05_SendCommand(const char* command, char* response, uint1
 
         const char* line = &response[line_start];
         if (hc05_LineIsOK(line))           { return HC05_OK;    }
-        if (strstr(line, "ERROR") != NULL) { return HC05_ERROR; }
+        // "ERROR:(x)" en el firmware original; "FAIL" en clones (comando no soportado o rechazado)
+        if ((strstr(line, "ERROR") != NULL) || (strncmp(line, "FAIL", 4U) == 0)) { return HC05_ERROR; }
         line_start = idx;
     }
 
@@ -399,17 +402,18 @@ HC05_Status_t HC05_Init(UART_HandleTypeDef* huart,
 
     HC05_ATMode = 1U;
 
-    // 4. Probar "AT" con cada baudrate AT conocido
-    const uint32_t at_baudrates[] = { HC05_AT_BAUDRATE, HC05_AT_BAUDRATE_ALT };
+    // 4. Probar "AT" con cada baudrate admitido. Por pasadas y no varios intentos por
+    //    baudrate: si el módulo aún está arrancando, la segunda pasada lo encuentra
+    // ponytail: hasta ~20 s si no hay módulo; ordenar HC05_Baudrates si importa
     HC05_Status_t status = HC05_TIMEOUT;
 
-    for (uint8_t b = 0U; b < (sizeof(at_baudrates) / sizeof(at_baudrates[0])); b++)
+    for (uint8_t pass = 0U; pass < HC05_INIT_PASSES; pass++)
     {
-        status = hc05_ConfigUART(at_baudrates[b]);
-        if (status != HC05_OK) { continue; }
-
-        for (uint8_t i = 0U; i < HC05_INIT_RETRIES; i++)
+        for (uint8_t b = 0U; b < HC05_BAUDRATE_COUNT; b++)
         {
+            status = hc05_ConfigUART(HC05_Baudrates[b]);
+            if (status != HC05_OK) { continue; }
+
             HAL_Delay(300U);
             char response[HC05_BUFFER_SIZE];
             status = hc05_SendCommand("AT", response, sizeof(response));
@@ -705,7 +709,18 @@ HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate)
     char command[HC05_BUFFER_SIZE];
     (void)snprintf(command, sizeof(command), "AT+UART=%lu,0,0", (unsigned long)baudrate);
 
-    return hc05_Command(command);
+    HC05_Status_t status = hc05_Command(command);
+    if (status != HC05_OK) { return status; }
+
+    // En el HC-05 original el modo AT sigue a 38400; algunos clones aplican AT+UART
+    // al instante también en modo AT. Si ya no responde, se sigue al nuevo baudrate.
+    char response[HC05_BUFFER_SIZE];
+    if (hc05_SendCommand("AT", response, sizeof(response)) == HC05_OK) { return HC05_OK; }
+
+    status = hc05_ConfigUART(baudrate);
+    if (status != HC05_OK) { return status; }
+
+    return hc05_SendCommand("AT", response, sizeof(response));
 }
 
 /**

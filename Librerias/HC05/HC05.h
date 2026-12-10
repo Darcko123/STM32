@@ -83,9 +83,9 @@ extern "C" {
 /**
  * @brief Inicializa el módulo HC-05 en modo AT.
  *
- * Pone EN en alto, reinicia la alimentación (si hay pin de control), configura
- * la UART a 38400 (y luego 9600 como alternativa) y verifica que el módulo
- * responda a "AT". Si ya estaba inicializado, desinicializa primero. Si falla,
+ * Pone EN en alto, reinicia la alimentación (si hay pin de control) y busca el
+ * módulo probando "AT" en todos los baudrates admitidos, empezando por 38400
+ * (modo AT del HC-05 original; en clones el modo AT usa el baudrate de AT+UART). Si ya estaba inicializado, desinicializa primero. Si falla,
  * deja EN en bajo y apaga la alimentación (si se controla).
  *
  * @param huart       Handle de la UART ya inicializada por CubeMX.
@@ -318,13 +318,16 @@ HC05_Status_t HC05_GetFixedAddressConnected(char* address);
 /**
  * @brief Configura el baudrate del modo datos (AT+UART=baud,0,0).
  *
+ * En clones que aplican el cambio al instante también en modo AT, reconfigura la
+ * UART del MCU al nuevo baudrate para seguir enviando comandos.
+ *
  * @param baudrate 1200, 2400, 4800, 9600, 19200, 38400, 57600 o 115200.
  *
  * @return HC05_OK si el módulo aceptó el baudrate.
  * @return HC05_INVALID_PARAM si baudrate no es uno de los admitidos.
  * @return HC05_NOT_INITIALIZED si el módulo no está inicializado.
  * @return HC05_WRONG_MODE si el módulo está en modo datos.
- * @return HC05_TIMEOUT si el módulo no respondió a tiempo.
+ * @return HC05_TIMEOUT si el módulo no respondió a tiempo ni a la velocidad anterior ni a la nueva.
  * @return HC05_ERROR si el módulo respondió ERROR o falló la UART.
  */
 HC05_Status_t HC05_SetDataBaudrate(uint32_t baudrate);
