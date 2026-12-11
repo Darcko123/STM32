@@ -1,0 +1,264 @@
+/**
+ * @file GC9A01.h
+ *
+ * @brief GC9A01 de referencia con las convenciones de las librerías STM32.
+ *
+ * @author Daniel Ruiz
+ * @date Diciembre 11, 2026
+ * @version 0.1.0
+ */
+
+#ifndef GC9A01_H
+#define GC9A01_H
+
+// ============================================================================
+// INCLUDES
+// ============================================================================
+
+#include "main.h"
+#include "lcd_fonts.h"
+#include <stdint.h>
+
+// ============================================================================
+// MACROS Y CONSTANTES GC9A01
+// ============================================================================
+
+/* -- Dimensiones visibles del panel -- */
+#define GC9A01_WIDTH        200U  /**< Ancho visible del panel en píxeles (columnas) */
+#define GC9A01_HEIGHT       200U  /**< Alto visible del panel en píxeles (filas)     */
+
+// ============================================================================
+// COLORES
+// ============================================================================
+/* -- Colores predefinidos (RGB565) -- */
+#define RGB565(r, g, b) ((((r) & 0xF8) << 8) | (((g) & 0xFC) << 3) | ((b) >> 3))
+#define RGB16TO24(c) ((((uint32_t)(c) & 0xF800) << 8) | (((c) & 0x07E0) << 5) | (((c) & 0x1F) << 3))
+
+#define GC9A01_COLOR_ALICEBLUE         RGB565(240, 248, 248)
+#define GC9A01_COLOR_ANTIQUEWHITE      RGB565(248, 236, 216)
+#define GC9A01_COLOR_AQUA              RGB565(0, 252, 248)
+#define GC9A01_COLOR_AQUAMARINE        RGB565(128, 252, 216)
+#define GC9A01_COLOR_AZURE             RGB565(240, 252, 248)
+#define GC9A01_COLOR_BEIGE             RGB565(248, 244, 224)
+#define GC9A01_COLOR_BISQUE            RGB565(248, 228, 200)
+#define GC9A01_COLOR_BLACK             RGB565(0, 0, 0)
+#define GC9A01_COLOR_BLANCHEDALMOND    RGB565(248, 236, 208)
+#define GC9A01_COLOR_BLUE              RGB565(0, 0, 248)
+#define GC9A01_COLOR_BLUEVIOLET        RGB565(136, 44, 224)
+#define GC9A01_COLOR_BROWN             RGB565(168, 44, 40)
+#define GC9A01_COLOR_BURLYWOOD         RGB565(224, 184, 136)
+#define GC9A01_COLOR_CADETBLUE         RGB565(96, 160, 160)
+#define GC9A01_COLOR_CHARTREUSE        RGB565(128, 252, 0)
+#define GC9A01_COLOR_CHOCOLATE         RGB565(208, 104, 32)
+#define GC9A01_COLOR_CORAL             RGB565(248, 128, 80)
+#define GC9A01_COLOR_CORNFLOWERBLUE    RGB565(104, 148, 240)
+#define GC9A01_COLOR_CORNSILK          RGB565(248, 248, 224)
+#define GC9A01_COLOR_CRIMSON           RGB565(224, 20, 64)
+#define GC9A01_COLOR_CYAN              RGB565(0, 252, 248)
+#define GC9A01_COLOR_DARKBLUE          RGB565(0, 0, 136)
+#define GC9A01_COLOR_DARKCYAN          RGB565(0, 140, 136)
+#define GC9A01_COLOR_DARKGOLDENROD     RGB565(184, 136, 8)
+#define GC9A01_COLOR_DARKGRAY          RGB565(168, 168, 168)
+#define GC9A01_COLOR_DARKGREEN         RGB565(0, 100, 0)
+#define GC9A01_COLOR_DARKGREY          RGB565(168, 168, 168)
+#define GC9A01_COLOR_DARKKHAKI         RGB565(192, 184, 104)
+#define GC9A01_COLOR_DARKMAGENTA       RGB565(136, 0, 136)
+#define GC9A01_COLOR_DARKOLIVEGREEN    RGB565(88, 108, 48)
+#define GC9A01_COLOR_DARKORANGE        RGB565(248, 140, 0)
+#define GC9A01_COLOR_DARKORCHID        RGB565(152, 52, 208)
+#define GC9A01_COLOR_DARKRED           RGB565(136, 0, 0)
+#define GC9A01_COLOR_DARKSALMON        RGB565(232, 152, 120)
+#define GC9A01_COLOR_DARKSEAGREEN      RGB565(144, 188, 144)
+#define GC9A01_COLOR_DARKSLATEBLUE     RGB565(72, 60, 136)
+#define GC9A01_COLOR_DARKSLATEGRAY     RGB565(48, 80, 80)
+#define GC9A01_COLOR_DARKSLATEGREY     RGB565(48, 80, 80)
+#define GC9A01_COLOR_DARKTURQUOISE     RGB565(0, 208, 208)
+#define GC9A01_COLOR_DARKVIOLET        RGB565(152, 0, 208)
+#define GC9A01_COLOR_DEEPPINK          RGB565(248, 20, 144)
+#define GC9A01_COLOR_DEEPSKYBLUE       RGB565(0, 192, 248)
+#define GC9A01_COLOR_DIMGRAY           RGB565(104, 104, 104)
+#define GC9A01_COLOR_DIMGREY           RGB565(104, 104, 104)
+#define GC9A01_COLOR_DODGERBLUE        RGB565(32, 144, 248)
+#define GC9A01_COLOR_FIREBRICK         RGB565(176, 36, 32)
+#define GC9A01_COLOR_FLORALWHITE       RGB565(248, 252, 240)
+#define GC9A01_COLOR_FORESTGREEN       RGB565(32, 140, 32)
+#define GC9A01_COLOR_FUCHSIA           RGB565(248, 0, 248)
+#define GC9A01_COLOR_GAINSBORO         RGB565(224, 220, 224)
+#define GC9A01_COLOR_GHOSTWHITE        RGB565(248, 248, 248)
+#define GC9A01_COLOR_GOLD              RGB565(248, 216, 0)
+#define GC9A01_COLOR_GOLDENROD         RGB565(216, 164, 32)
+#define GC9A01_COLOR_GRAY              RGB565(128, 128, 128)
+#define GC9A01_COLOR_GREEN             RGB565(0, 128, 0)
+#define GC9A01_COLOR_GREENYELLOW       RGB565(176, 252, 48)
+#define GC9A01_COLOR_GREY              RGB565(128, 128, 128)
+#define GC9A01_COLOR_HONEYDEW          RGB565(240, 252, 240)
+#define GC9A01_COLOR_HOTPINK           RGB565(248, 104, 184)
+#define GC9A01_COLOR_INDIANRED         RGB565(208, 92, 96)
+#define GC9A01_COLOR_INDIGO            RGB565(72, 0, 128)
+#define GC9A01_COLOR_IVORY             RGB565(248, 252, 240)
+#define GC9A01_COLOR_KHAKI             RGB565(240, 232, 144)
+#define GC9A01_COLOR_LAVENDER          RGB565(232, 232, 248)
+#define GC9A01_COLOR_LAVENDERBLUSH     RGB565(248, 240, 248)
+#define GC9A01_COLOR_LAWNGREEN         RGB565(128, 252, 0)
+#define GC9A01_COLOR_LEMONCHIFFON      RGB565(248, 252, 208)
+#define GC9A01_COLOR_LIGHTBLUE         RGB565(176, 216, 232)
+#define GC9A01_COLOR_LIGHTCORAL        RGB565(240, 128, 128)
+#define GC9A01_COLOR_LIGHTCYAN         RGB565(224, 252, 248)
+#define GC9A01_COLOR_LIGHTGOLDENRODYELLOW RGB565(248, 252, 208)
+#define GC9A01_COLOR_LIGHTGRAY         RGB565(208, 212, 208)
+#define GC9A01_COLOR_LIGHTGREEN        RGB565(144, 240, 144)
+#define GC9A01_COLOR_LIGHTGREY         RGB565(208, 212, 208)
+#define GC9A01_COLOR_LIGHTPINK         RGB565(248, 184, 192)
+#define GC9A01_COLOR_LIGHTSALMON       RGB565(248, 160, 120)
+#define GC9A01_COLOR_LIGHTSEAGREEN     RGB565(32, 180, 168)
+#define GC9A01_COLOR_LIGHTSKYBLUE      RGB565(136, 208, 248)
+#define GC9A01_COLOR_LIGHTSLATEGRAY    RGB565(120, 136, 152)
+#define GC9A01_COLOR_LIGHTSLATEGREY    RGB565(120, 136, 152)
+#define GC9A01_COLOR_LIGHTSTEELBLUE    RGB565(176, 196, 224)
+#define GC9A01_COLOR_LIGHTYELLOW       RGB565(248, 252, 224)
+#define GC9A01_COLOR_LIME              RGB565(0, 252, 0)
+#define GC9A01_COLOR_LIMEGREEN         RGB565(48, 204, 48)
+#define GC9A01_COLOR_LINEN             RGB565(248, 240, 232)
+#define GC9A01_COLOR_MAGENTA           RGB565(248, 0, 248)
+#define GC9A01_COLOR_MAROON            RGB565(128, 0, 0)
+#define GC9A01_COLOR_MEDIUMAQUAMARINE  RGB565(104, 204, 168)
+#define GC9A01_COLOR_MEDIUMBLUE        RGB565(0, 0, 208)
+#define GC9A01_COLOR_MEDIUMORCHID      RGB565(184, 84, 208)
+#define GC9A01_COLOR_MEDIUMPURPLE      RGB565(144, 112, 216)
+#define GC9A01_COLOR_MEDIUMSEAGREEN    RGB565(64, 180, 112)
+#define GC9A01_COLOR_MEDIUMSLATEBLUE   RGB565(120, 104, 240)
+#define GC9A01_COLOR_MEDIUMSPRINGGREEN RGB565(0, 252, 152)
+#define GC9A01_COLOR_MEDIUMTURQUOISE   RGB565(72, 208, 208)
+#define GC9A01_COLOR_MEDIUMVIOLETRED   RGB565(200, 20, 136)
+#define GC9A01_COLOR_MIDNIGHTBLUE      RGB565(24, 24, 112)
+#define GC9A01_COLOR_MINTCREAM         RGB565(248, 252, 248)
+#define GC9A01_COLOR_MISTYROSE         RGB565(248, 228, 224)
+#define GC9A01_COLOR_MOCCASIN          RGB565(248, 228, 184)
+#define GC9A01_COLOR_NAVAJOWHITE       RGB565(248, 224, 176)
+#define GC9A01_COLOR_NAVY              RGB565(0, 0, 128)
+#define GC9A01_COLOR_OLDLACE           RGB565(248, 244, 232)
+#define GC9A01_COLOR_OLIVE             RGB565(128, 128, 0)
+#define GC9A01_COLOR_OLIVEDRAB         RGB565(104, 144, 32)
+#define GC9A01_COLOR_ORANGE            RGB565(248, 164, 0)
+#define GC9A01_COLOR_ORANGERED         RGB565(248, 68, 0)
+#define GC9A01_COLOR_ORCHID            RGB565(216, 112, 216)
+#define GC9A01_COLOR_PALEGOLDENROD     RGB565(240, 232, 168)
+#define GC9A01_COLOR_PALEGREEN         RGB565(152, 252, 152)
+#define GC9A01_COLOR_PALETURQUOISE     RGB565(176, 240, 240)
+#define GC9A01_COLOR_PALEVIOLETRED     RGB565(216, 112, 144)
+#define GC9A01_COLOR_PAPAYAWHIP        RGB565(248, 240, 216)
+#define GC9A01_COLOR_PEACHPUFF         RGB565(248, 220, 184)
+#define GC9A01_COLOR_PERU              RGB565(208, 132, 64)
+#define GC9A01_COLOR_PINK              RGB565(248, 192, 200)
+#define GC9A01_COLOR_PLUM              RGB565(224, 160, 224)
+#define GC9A01_COLOR_POWDERBLUE        RGB565(176, 224, 232)
+#define GC9A01_COLOR_PURPLE            RGB565(128, 0, 128)
+#define GC9A01_COLOR_RED               RGB565(248, 0, 0)
+#define GC9A01_COLOR_ROSYBROWN         RGB565(192, 144, 144)
+#define GC9A01_COLOR_ROYALBLUE         RGB565(64, 104, 224)
+#define GC9A01_COLOR_SADDLEBROWN       RGB565(136, 68, 16)
+#define GC9A01_COLOR_SALMON            RGB565(248, 128, 112)
+#define GC9A01_COLOR_SANDYBROWN        RGB565(248, 164, 96)
+#define GC9A01_COLOR_SEAGREEN          RGB565(48, 140, 88)
+#define GC9A01_COLOR_SEASHELL          RGB565(248, 244, 240)
+#define GC9A01_COLOR_SIENNA            RGB565(160, 84, 48)
+#define GC9A01_COLOR_SILVER            RGB565(192, 192, 192)
+#define GC9A01_COLOR_SKYBLUE           RGB565(136, 208, 232)
+#define GC9A01_COLOR_SLATEBLUE         RGB565(104, 92, 208)
+#define GC9A01_COLOR_SLATEGRAY         RGB565(112, 128, 144)
+#define GC9A01_COLOR_SLATEGREY         RGB565(112, 128, 144)
+#define GC9A01_COLOR_SNOW              RGB565(248, 252, 248)
+#define GC9A01_COLOR_SPRINGGREEN       RGB565(0, 252, 128)
+#define GC9A01_COLOR_STEELBLUE         RGB565(72, 132, 184)
+#define GC9A01_COLOR_TAN               RGB565(208, 180, 144)
+#define GC9A01_COLOR_TEAL              RGB565(0, 128, 128)
+#define GC9A01_COLOR_THISTLE           RGB565(216, 192, 216)
+#define GC9A01_COLOR_TOMATO            RGB565(248, 100, 72)
+#define GC9A01_COLOR_TURQUOISE         RGB565(64, 224, 208)
+#define GC9A01_COLOR_VIOLET            RGB565(240, 132, 240)
+#define GC9A01_COLOR_WHEAT             RGB565(248, 224, 176)
+#define GC9A01_COLOR_WHITE             RGB565(248, 252, 248)
+#define GC9A01_COLOR_WHITESMOKE        RGB565(248, 244, 248)
+#define GC9A01_COLOR_YELLOW            RGB565(248, 252, 0)
+#define GC9A01_COLOR_YELLOWGREEN       RGB565(152, 204, 48)
+
+// ============================================================================
+// ENUMERACIONES Y ESTRUCTURAS
+// ============================================================================
+
+/**
+ * @brief Enumeración para estados de retorno del GC9A01.
+ */
+typedef enum {
+    GC9A01_OK               = 0,    /**< Operación exitosa */
+    GC9A01_ERROR            = 1,    /**< Error en la operación */
+    GC9A01_TIMEOUT          = 2,    /**< Timeout en la operación */
+    GC9A01_NOT_INITIALIZED  = 3,    /**< Módulo no inicializado */
+    GC9A01_INVALID_PARAM    = 4     /**< Parámetro inválido */
+} GC9A01_Status_t;
+
+/**
+ * @brief Opciones de orientación de pantalla para _Rotate().
+ *
+ * @warning El orden de los valores debe mantenerse sincronizado con
+ *          GC9A01_OffsetTable (GC9A01.c), que se indexa con este enum.
+ */
+typedef enum {
+    GC9A01_Orientation_Portrait_1,    /**< Sin rotación          */
+    GC9A01_Orientation_Portrait_2,    /**< Rotación 180°         */
+    GC9A01_Orientation_Landscape_1,   /**< Rotación 90°          */
+    GC9A01_Orientation_Landscape_2    /**< Rotación 270° (-90°)  */
+} GC9A01_Orientation_t;
+
+// ============================================================================
+// PROTOTIPOS DE FUNCIONES PÚBLICAS
+// ============================================================================
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief Inicializa el módulo GC9A01.
+ *
+ * Verifica el ID del chip y aplica la configuración por defecto.
+ * Si ya estaba inicializado, desinicializa y vuelve a inicializar.
+ *
+ * @param hspi Handle del SPI ya inicializado por CubeMX.
+ * @param CS_GPIOx Puntero al puerto GPIO del pin CS.
+ * @param CS_Pin Número de pin del pin CS.
+ * @param DC_GPIOx Puntero al puerto GPIO del pin DC.
+ * @param DC_Pin Número de pin del pin DC.
+ * @param RST_GPIOx Puntero al puerto GPIO del pin RST.
+ * @param RST_Pin Número de pin del pin RST.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_Init(SPI_HandleTypeDef* hspi,
+                             GPIO_TypeDef* CS_GPIOx, uint16_t CS_Pin,
+                             GPIO_TypeDef* DC_GPIOx, uint16_t DC_Pin,
+                             GPIO_TypeDef* RST_GPIOx, uint16_t RST_Pin);
+
+/**
+ * @brief Desinicializa el módulo GC9A01, apagando la pantalla y liberando la configuración almacenada.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DeInit(void);
+
+/**
+ * @brief Rota la pantalla y actualiza el ancho/alto internos.
+ * 
+ * @note La geometría interna solo se actualiza si el comando SPI es exitoso.
+ *
+ * @param[in] orientation Orientación deseada (GC9A01_Orientation_t, en pasos de 90°).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_Rotate(GC9A01_Orientation_t orientation);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GC9A01_H */
