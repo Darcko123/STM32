@@ -18,6 +18,9 @@
 #include "main.h"
 #include "lcd_fonts.h"
 #include <stdint.h>
+#include <stdbool.h>
+#include <math.h>
+#include <float.h>
 
 // ============================================================================
 // MACROS Y CONSTANTES GC9A01
@@ -26,6 +29,40 @@
 /* -- Dimensiones visibles del panel -- */
 #define GC9A01_WIDTH        240U  /**< Ancho visible del panel en píxeles (columnas) */
 #define GC9A01_HEIGHT       240U  /**< Alto visible del panel en píxeles (filas)     */
+
+/* -- Tipo de panel --
+ *
+ * Los módulos redondos de 1.28" con GC9A01 son IPS: su polaridad de inversión va al
+ * revés que la de un TN y, sin INVON, todos los colores salen en negativo. Es el
+ * equivalente al parámetro "ips = true" de los ejemplos de Arduino_GFX. Ponerlo a 0
+ * si el negro se ve blanco. */
+#ifndef GC9A01_IPS
+#define GC9A01_IPS          1
+#endif
+
+/* -- Retardos (ms), los mismos de Arduino_GC9A01.h -- */
+#define GC9A01_RST_DELAY    200U  /**< Espera en cada flanco del reset por hardware */
+#define GC9A01_SLPIN_DELAY  120U  /**< Espera tras entrar en modo Sleep             */
+#define GC9A01_SLPOUT_DELAY 120U  /**< Espera tras salir del modo Sleep             */
+#define GC9A01_DISPON_DELAY 20U   /**< Espera tras habilitar la salida              */
+
+/* -- Comandos GC9A01 -- */
+#define GC9A01_CMD_SLPIN     0x10U  /**< Entra en modo Sleep                           */
+#define GC9A01_CMD_SLPOUT    0x11U  /**< Sale del modo Sleep                           */
+#define GC9A01_CMD_INVOFF    0x20U  /**< Desactiva la inversión de color               */
+#define GC9A01_CMD_INVON     0x21U  /**< Activa la inversión de color                  */
+#define GC9A01_CMD_DISPOFF   0x28U  /**< Apaga la pantalla                             */
+#define GC9A01_CMD_DISPON    0x29U  /**< Enciende la pantalla                          */
+#define GC9A01_CMD_CASET     0x2AU  /**< Establece la ventana de columna (eje X)       */
+#define GC9A01_CMD_RASET     0x2BU  /**< Establece la ventana de fila (eje Y)          */
+#define GC9A01_CMD_RAMWR     0x2CU  /**< Escritura en RAM (inicio de transferencia)    */
+#define GC9A01_CMD_MADCTL    0x36U  /**< Control de acceso a memoria (rotación/espejo) */
+
+/* -- Bits del registro MADCTL -- */
+#define GC9A01_MADCTL_MY     0x80U  /**< Espejo vertical (Mirror Y)    */
+#define GC9A01_MADCTL_MX     0x40U  /**< Espejo horizontal (Mirror X)  */
+#define GC9A01_MADCTL_MV     0x20U  /**< Intercambio de ejes (Swap XY) */
+#define GC9A01_MADCTL_BGR    0x08U  /**< Orden de color BGR            */
 
 // ============================================================================
 // COLORES
@@ -198,10 +235,7 @@ typedef enum {
 } GC9A01_Status_t;
 
 /**
- * @brief Opciones de orientación de pantalla para _Rotate().
- *
- * @warning El orden de los valores debe mantenerse sincronizado con
- *          GC9A01_OffsetTable (GC9A01.c), que se indexa con este enum.
+ * @brief Opciones de orientación de pantalla para GC9A01_Rotate().
  */
 typedef enum {
     GC9A01_Orientation_Portrait_1,    /**< Sin rotación          */
@@ -221,8 +255,8 @@ extern "C" {
 /**
  * @brief Inicializa el módulo GC9A01.
  *
- * Verifica el ID del chip y aplica la configuración por defecto.
- * Si ya estaba inicializado, desinicializa y vuelve a inicializar.
+ * Valida la configuración del SPI, hace el reset por hardware, envía la secuencia
+ * de inicialización y deja la pantalla encendida en GC9A01_Orientation_Portrait_1.
  *
  * @param hspi Handle del SPI ya inicializado por CubeMX.
  * @param CS_GPIOx Puntero al puerto GPIO del pin CS.
@@ -247,6 +281,21 @@ GC9A01_Status_t GC9A01_Init(SPI_HandleTypeDef* hspi,
 GC9A01_Status_t GC9A01_DeInit(void);
 
 /**
+ * @brief Establece la ventana de direccionamiento activa para la siguiente escritura en RAM.
+ *
+ * @note En el camino exitoso deja CS bajo con RAMWR activo: los datos de píxel deben
+ *       enviarse a continuación en la misma transacción.
+ *
+ * @param x Columna inicial de la ventana.
+ * @param y Fila inicial de la ventana.
+ * @param w Ancho de la ventana en píxeles.
+ * @param h Alto de la ventana en píxeles.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
+
+/**
  * @brief Rota la pantalla y actualiza el ancho/alto internos.
  * 
  * @note La geometría interna solo se actualiza si el comando SPI es exitoso.
@@ -256,6 +305,29 @@ GC9A01_Status_t GC9A01_DeInit(void);
  * @return GC9A01_Status_t Estado de la operación.
  */
 GC9A01_Status_t GC9A01_Rotate(GC9A01_Orientation_t orientation);
+
+/**
+ * @brief Activa o desactiva la inversión de color de la pantalla.
+ *
+ * @param invert true para invertir los colores, false para restaurarlos.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_InvertDisplay(bool invert);
+
+/**
+ * @brief Enciende la pantalla: sale del modo Sleep (SLPOUT) y habilita la salida (DISPON).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DisplayOn(void);
+
+/**
+ * @brief Apaga la pantalla: deshabilita la salida (DISPOFF) y entra en modo Sleep (SLPIN).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DisplayOff(void);
 
 #ifdef __cplusplus
 }
