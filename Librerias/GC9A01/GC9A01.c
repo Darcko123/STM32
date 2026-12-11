@@ -1,7 +1,10 @@
 /**
- * @file PLANTILLA.c
+ * @file GC9A01.c
  *
- * @brief Implementación de referencia de las convenciones de las librerías STM32.
+ * @brief Driver del controlador LCD GC9A01 (panel redondo 240x240) sobre interfaz SPI.
+ *
+ * @details Traducción a STM32 HAL de la librería Arduino_GC9A01 (Arduino_GFX),
+ *          usando un pin DC dedicado para distinguir comando/dato en el bus SPI.
  *
  * @author Daniel Ruiz
  * @date Noviembre 16, 2026
@@ -42,6 +45,179 @@ static uint16_t             GC9A01_Height           = GC9A01_HEIGHT; /**< Alto l
 // FUNCIONES PRIVADAS
 // ============================================================================
 
+/**
+ * @brief Transmite un bloque de bytes al GC9A01 por el periférico SPI configurado.
+ */
+static GC9A01_Status_t gc9a01_SPI_Send(uint8_t* data, uint16_t size)
+{
+    return (HAL_SPI_Transmit(GC9A01_hspi, data, size, 5000U) == HAL_OK)
+           ? GC9A01_OK : GC9A01_ERROR;
+}
+
+/**
+ * @brief Inicia una transacción SPI con el GC9A01 (CS bajo). Equivalente a BEGIN_WRITE.
+ */
+static void gc9a01_Select(void)
+{
+    HAL_GPIO_WritePin(GC9A01_CS_GPIO_Port, GC9A01_CS_Pin, GPIO_PIN_RESET);
+}
+
+/**
+ * @brief Finaliza la transacción SPI con el GC9A01 (CS alto). Equivalente a END_WRITE.
+ */
+static void gc9a01_Unselect(void)
+{
+    HAL_GPIO_WritePin(GC9A01_CS_GPIO_Port, GC9A01_CS_Pin, GPIO_PIN_SET);
+}
+
+/**
+ * @brief Envía un byte de comando (DC bajo) asumiendo CS ya bajo (transacción abierta).
+ */
+static GC9A01_Status_t gc9a01_WriteCommandRaw(uint8_t cmd)
+{
+    HAL_GPIO_WritePin(GC9A01_DC_GPIO_Port, GC9A01_DC_Pin, GPIO_PIN_RESET);
+    return gc9a01_SPI_Send(&cmd, 1U);
+}
+
+/**
+ * @brief Envía un byte de dato (DC alto) asumiendo CS ya bajo (transacción abierta).
+ */
+static GC9A01_Status_t gc9a01_WriteDataRaw(uint8_t data)
+{
+    HAL_GPIO_WritePin(GC9A01_DC_GPIO_Port, GC9A01_DC_Pin, GPIO_PIN_SET);
+    return gc9a01_SPI_Send(&data, 1U);
+}
+
+/**
+ * @brief Envía un byte de comando al GC9A01 en su propia transacción (CS bajo→alto).
+ */
+static GC9A01_Status_t gc9a01_SendCommand(uint8_t cmd)
+{
+    GC9A01_Status_t status;
+    gc9a01_Select();
+    status = gc9a01_WriteCommandRaw(cmd);
+    gc9a01_Unselect();
+    return status;
+}
+
+/**
+ * @brief Envía un comando seguido de un byte de dato manteniendo CS bajo entre ambos.
+ */
+static GC9A01_Status_t gc9a01_WriteCmdData8(uint8_t cmd, uint8_t data)
+{
+    GC9A01_Status_t status;
+    gc9a01_Select();
+    status = gc9a01_WriteCommandRaw(cmd);
+    status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw(data) : status;
+    gc9a01_Unselect();
+    return status;
+}
+
+/**
+ * @brief Secuencia de registros de inicialización del GC9A01.
+ *
+ * @details Formato de cada registro: @c cmd, @c n, @c data[n]. Traducida de
+ *          @c gc9a01_init_operations (Arduino_GFX, Arduino_GC9A01.h):
+ *          WRITE_COMMAND_8 -> n = 0, WRITE_C8_D8 -> n = 1, WRITE_C8_D16 -> n = 2,
+ *          WRITE_BYTES -> n = longitud indicada.
+ *
+ *          0xFE/0xEF habilitan el acceso a los registros internos ("Inter Register
+ *          Enable 1/2"); el resto son ajustes de potencia, gamma (0xF0-0xF3) y GIP
+ *          propios del panel.
+ *
+ * @note SLPOUT (0x11) y DISPON (0x29) NO están en la tabla: necesitan retardos entre medias
+ *       y los emite gc9a01_RunInitSequence().
+ */
+static const uint8_t GC9A01_InitTable[] = {
+    0xEF, 0,
+    0xEB, 1, 0x14,
+    0xFE, 0,
+    0xEF, 0,
+    0xEB, 1, 0x14,
+    0x84, 1, 0x40,
+    0x85, 1, 0xFF,
+    0x86, 1, 0xFF,
+    0x87, 1, 0xFF,
+    0x88, 1, 0x0A,
+    0x89, 1, 0x21,
+    0x8A, 1, 0x00,
+    0x8B, 1, 0x80,
+    0x8C, 1, 0x01,
+    0x8D, 1, 0x01,
+    0x8E, 1, 0xFF,
+    0x8F, 1, 0xFF,
+    0xB6, 2, 0x00, 0x20,
+    0x3A, 1, 0x05,                                  /* COLMOD: RGB565, 16 bpp */
+    0x90, 4, 0x08, 0x08, 0x08, 0x08,
+    0xBD, 1, 0x06,
+    0xBC, 1, 0x00,
+    0xFF, 3, 0x60, 0x01, 0x04,
+    0xC3, 1, 0x13,
+    0xC4, 1, 0x13,
+    0xC9, 1, 0x22,
+    0xBE, 1, 0x11,
+    0xE1, 2, 0x10, 0x0E,
+    0xDF, 3, 0x21, 0x0C, 0x02,
+    0xF0, 6, 0x45, 0x09, 0x08, 0x08, 0x26, 0x2A,    /* Gamma */
+    0xF1, 6, 0x43, 0x70, 0x72, 0x36, 0x37, 0x6F,
+    0xF2, 6, 0x45, 0x09, 0x08, 0x08, 0x26, 0x2A,
+    0xF3, 6, 0x43, 0x70, 0x72, 0x36, 0x37, 0x6F,
+    0xED, 2, 0x1B, 0x0B,
+    0xAE, 1, 0x77,
+    0xCD, 1, 0x63,
+    0x70, 9, 0x07, 0x07, 0x04, 0x0E, 0x0F, 0x09, 0x07, 0x08, 0x03,
+    0xE8, 1, 0x34,
+    0x62, 12, 0x18, 0x0D, 0x71, 0xED, 0x70, 0x70, 0x18, 0x0F, 0x71, 0xEF, 0x70, 0x70,
+    0x63, 12, 0x18, 0x11, 0x71, 0xF1, 0x70, 0x70, 0x18, 0x13, 0x71, 0xF3, 0x70, 0x70,
+    0x64, 7, 0x28, 0x29, 0xF1, 0x01, 0xF1, 0x00, 0x07,
+    0x66, 10, 0x3C, 0x00, 0xCD, 0x67, 0x45, 0x45, 0x10, 0x00, 0x00, 0x00,
+    0x67, 10, 0x00, 0x3C, 0x00, 0x00, 0x00, 0x01, 0x54, 0x10, 0x32, 0x98,
+    0x74, 7, 0x10, 0x85, 0x80, 0x00, 0x00, 0x4E, 0x00,
+    0x98, 2, 0x3E, 0x07,
+    0x35, 0,                                        /* TEON */
+};
+
+/**
+ * @brief Reproduce GC9A01_InitTable por el bus SPI y remata con SLPOUT/DISPON.
+ *
+ * @details Toda la tabla viaja en una única transacción (CS bajo de principio a fin),
+ *          igual que el BEGIN_WRITE/END_WRITE de la referencia.
+ */
+static GC9A01_Status_t gc9a01_RunInitSequence(void)
+{
+    GC9A01_Status_t st = GC9A01_OK;
+    uint16_t i = 0U;
+
+    gc9a01_Select();
+
+    while ((i < sizeof(GC9A01_InitTable)) && (st == GC9A01_OK))
+    {
+        uint8_t cmd = GC9A01_InitTable[i++];
+        uint8_t n   = GC9A01_InitTable[i++];
+        uint8_t k;
+
+        st = gc9a01_WriteCommandRaw(cmd);
+
+        /* El índice avanza siempre el registro completo para no desalinear la tabla */
+        for (k = 0U; k < n; k++)
+        {
+            if (st == GC9A01_OK) { st = gc9a01_WriteDataRaw(GC9A01_InitTable[i]); }
+            i++;
+        }
+    }
+
+    st = (st == GC9A01_OK) ? gc9a01_WriteCommandRaw(GC9A01_CMD_SLPOUT) : st;
+    if (st == GC9A01_OK) { HAL_Delay(GC9A01_SLPOUT_DELAY); }
+    st = (st == GC9A01_OK) ? gc9a01_WriteCommandRaw(GC9A01_CMD_DISPON) : st;
+
+    gc9a01_Unselect();
+    if (st != GC9A01_OK) { return st; }
+
+    HAL_Delay(GC9A01_DISPON_DELAY);
+
+    return GC9A01_OK;
+}
+
 // ============================================================================
 // FUNCIONES PÚBLICAS
 // ============================================================================
@@ -49,8 +225,8 @@ static uint16_t             GC9A01_Height           = GC9A01_HEIGHT; /**< Alto l
 /**
  * @brief Inicializa el módulo GC9A01.
  *
- * Verifica el ID del chip y aplica la configuración por defecto.
- * Si ya estaba inicializado, desinicializa y vuelve a inicializar.
+ * Valida la configuración del SPI, hace el reset por hardware, envía la secuencia
+ * de inicialización y deja la pantalla encendida en GC9A01_Orientation_Portrait_1.
  *
  * @param hspi Handle del SPI ya inicializado por CubeMX.
  * @param CS_GPIOx Puntero al puerto GPIO del pin CS.
@@ -65,7 +241,7 @@ static uint16_t             GC9A01_Height           = GC9A01_HEIGHT; /**< Alto l
 GC9A01_Status_t GC9A01_Init(SPI_HandleTypeDef* hspi,
                              GPIO_TypeDef* CS_GPIOx, uint16_t CS_Pin,
                              GPIO_TypeDef* DC_GPIOx, uint16_t DC_Pin,
-                             GPIO_TypeDef* RST_GPIOx, uint16_t RST_Pin);
+                             GPIO_TypeDef* RST_GPIOx, uint16_t RST_Pin)
 {
     GC9A01_Status_t status;
 
@@ -98,7 +274,30 @@ GC9A01_Status_t GC9A01_Init(SPI_HandleTypeDef* hspi,
     GC9A01_RST_Pin       = RST_Pin;
     GC9A01_Initialized   = 0U;
 
+    HAL_GPIO_WritePin(GC9A01_CS_GPIO_Port, GC9A01_CS_Pin, GPIO_PIN_SET);
+
+    /* Reset físico (mismos tiempos que Arduino_GC9A01::tftInit) */
+    HAL_GPIO_WritePin(GC9A01_RST_GPIO_Port, GC9A01_RST_Pin, GPIO_PIN_SET);
+    HAL_Delay(GC9A01_RST_DELAY);
+    HAL_GPIO_WritePin(GC9A01_RST_GPIO_Port, GC9A01_RST_Pin, GPIO_PIN_RESET);
+    HAL_Delay(GC9A01_RST_DELAY);
+    HAL_GPIO_WritePin(GC9A01_RST_GPIO_Port, GC9A01_RST_Pin, GPIO_PIN_SET);
+    HAL_Delay(GC9A01_RST_DELAY);
+
+    status = gc9a01_RunInitSequence();
+    if (status != GC9A01_OK) { return status; }
+
+    /* GC9A01_InvertDisplay() y GC9A01_Rotate() exigen el módulo inicializado; se marca
+     * antes y se revierte si alguna falla, para no dejar el driver medio configurado. */
     GC9A01_Initialized = 1U;
+
+    status = GC9A01_InvertDisplay(false);
+    if (status != GC9A01_OK) { GC9A01_Initialized = 0U; return status; }
+
+    /* La secuencia no incluye MADCTL: sin esto el orden de color queda en RGB y
+     * los colores rojo/azul salen intercambiados (el panel es BGR). */
+    status = GC9A01_Rotate(GC9A01_Orientation_Portrait_1);
+    if (status != GC9A01_OK) { GC9A01_Initialized = 0U; return status; }
 
     return GC9A01_OK;
 }
@@ -129,4 +328,198 @@ GC9A01_Status_t GC9A01_DeInit(void)
     GC9A01_Initialized   = 0U;
 
     return status;
+}
+
+/**
+ * @brief Establece la ventana de direccionamiento activa para la siguiente escritura en RAM.
+ *
+ * @note En el camino exitoso deja CS bajo con RAMWR activo: los datos de píxel que
+ *       siguen deben enviarse en la misma transacción, y es quien los envía quien
+ *       libera CS.
+ *
+ * @param x Columna inicial de la ventana.
+ * @param y Fila inicial de la ventana.
+ * @param w Ancho de la ventana en píxeles.
+ * @param h Alto de la ventana en píxeles.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    gc9a01_Select();
+
+    if ((x != GC9A01_CurrentX) || (w != GC9A01_CurrentW) || (y != GC9A01_CurrentY) || (h != GC9A01_CurrentH))
+    {
+        /* GRAM de 240x240 sin offset: el panel es cuadrado, así que con MV=1 los
+         * límites de CASET/RASET siguen siendo los mismos. */
+        uint16_t xe = x + w - 1U;
+        uint16_t ye = y + h - 1U;
+
+        /* Una ventana fuera de la GRAM (o con w/h = 0, que desborda xe/ye) no se
+         * dibuja: el controlador daría la vuelta por los contadores de dirección. */
+        if ((w == 0U) || (h == 0U) || (xe >= GC9A01_WIDTH) || (ye >= GC9A01_HEIGHT))
+        {
+            gc9a01_Unselect();
+            return GC9A01_INVALID_PARAM;
+        }
+
+        status = gc9a01_WriteCommandRaw(GC9A01_CMD_CASET);
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x & 0xFFU)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe & 0xFFU)) : status;
+
+        status = (status == GC9A01_OK) ? gc9a01_WriteCommandRaw(GC9A01_CMD_RASET) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y & 0xFFU)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye & 0xFFU)) : status;
+
+        if (status != GC9A01_OK)
+        {
+            gc9a01_Unselect();
+            return status;
+        }
+
+        GC9A01_CurrentX = x;
+        GC9A01_CurrentY = y;
+        GC9A01_CurrentW = w;
+        GC9A01_CurrentH = h;
+    }
+
+    /* NO se libera CS en el camino exitoso: RAMWR y los píxeles deben viajar en la
+     * misma transacción. Si el propio RAMWR falla, el llamante no seguirá enviando
+     * datos, así que se libera aquí para no dejar el bus ocupado. */
+    status = gc9a01_WriteCommandRaw(GC9A01_CMD_RAMWR);
+    if (status != GC9A01_OK)
+    {
+        gc9a01_Unselect();
+    }
+    return status;
+}
+
+/**
+ * @brief Rota la pantalla.
+ *
+ * @details El panel es cuadrado (240x240) y sin offset de GRAM, así que el ancho/alto
+ *          lógicos no cambian; solo se reescribe MADCTL y se invalida la caché de ventana.
+ *
+ * @param[in] orientation Orientación deseada (GC9A01_Orientation_t, en pasos de 90°).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_Rotate(GC9A01_Orientation_t orientation)
+{
+    GC9A01_Status_t status;
+    uint8_t madctl;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    switch (orientation)
+    {
+    case GC9A01_Orientation_Portrait_1:
+        madctl = GC9A01_MADCTL_BGR;                                         /* 0x08 */
+        break;
+    case GC9A01_Orientation_Landscape_1:
+        madctl = GC9A01_MADCTL_MX | GC9A01_MADCTL_MV | GC9A01_MADCTL_BGR;   /* 0x68 */
+        break;
+    case GC9A01_Orientation_Portrait_2:
+        madctl = GC9A01_MADCTL_MY | GC9A01_MADCTL_MX | GC9A01_MADCTL_BGR;   /* 0xC8 */
+        break;
+    case GC9A01_Orientation_Landscape_2:
+        madctl = GC9A01_MADCTL_MY | GC9A01_MADCTL_MV | GC9A01_MADCTL_BGR;   /* 0xA8 */
+        break;
+    default:
+        return GC9A01_INVALID_PARAM;
+    }
+
+    status = gc9a01_WriteCmdData8(GC9A01_CMD_MADCTL, madctl);
+    if (status != GC9A01_OK) { return status; }
+
+    /* Forzar reenvío de la ventana de direccionamiento tras el cambio de orientación */
+    GC9A01_CurrentX = 0xFFFFU;
+    GC9A01_CurrentY = 0xFFFFU;
+    GC9A01_CurrentW = 0U;
+    GC9A01_CurrentH = 0U;
+
+    return GC9A01_OK;
+}
+
+/**
+ * @brief Activa o desactiva la inversión de color de la pantalla.
+ *
+ * @param invert true para invertir los colores, false para restaurarlos.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_InvertDisplay(bool invert)
+{
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+#if (GC9A01_IPS != 0)
+    /* En panel IPS la polaridad va al revés (ver GC9A01_IPS en GC9A01.h) */
+    return gc9a01_SendCommand(invert ? GC9A01_CMD_INVOFF : GC9A01_CMD_INVON);
+#else
+    return gc9a01_SendCommand(invert ? GC9A01_CMD_INVON : GC9A01_CMD_INVOFF);
+#endif
+}
+
+/**
+ * @brief Enciende la pantalla: sale del modo Sleep (SLPOUT) y habilita la salida (DISPON).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DisplayOn(void)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    status = gc9a01_SendCommand(GC9A01_CMD_SLPOUT);
+    if (status != GC9A01_OK) { return status; }
+
+    HAL_Delay(GC9A01_SLPOUT_DELAY);
+
+    return gc9a01_SendCommand(GC9A01_CMD_DISPON);
+}
+
+/**
+ * @brief Apaga la pantalla: deshabilita la salida (DISPOFF) y entra en modo Sleep (SLPIN).
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DisplayOff(void)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    status = gc9a01_SendCommand(GC9A01_CMD_DISPOFF);
+    if (status != GC9A01_OK) { return status; }
+
+    status = gc9a01_SendCommand(GC9A01_CMD_SLPIN);
+    if (status != GC9A01_OK) { return status; }
+
+    HAL_Delay(GC9A01_SLPIN_DELAY);
+
+    return GC9A01_OK;
 }
