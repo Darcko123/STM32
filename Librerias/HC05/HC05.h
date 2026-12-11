@@ -14,8 +14,8 @@
  * HAL_UART_RxCpltCallback() / HAL_UART_ErrorCallback().
  *
  * @author Daniel Ruiz
- * @date Sep 24, 2025
- * @version 1.2
+ * @date Diciembre 10, 2026
+ * @version 2.0.0
  */
 
 #ifndef HC05_H

@@ -1010,7 +1010,7 @@
   (pin "1" (uuid "c42ce0f8-77bd-4d17-b007-7b3af89f9857"))
   (instances (project "hc05_power" (path "/fcbfd4d9-a462-4189-a51c-fbe952bcf5e7" (reference "#PWR03") (unit 1)))))
 (wire (pts (xy 165.100 48.260) (xy 185.420 48.260)) (stroke (width 0) (type default)) (uuid "22daf881-0be7-4897-ab25-de335e46bceb"))
-(global_label "HC_EN (PB12)" (shape input) (at 185.420 48.260 0) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify left)) (uuid "29b3852d-4f3f-4b99-813f-d2acd85c6052") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 185.420 48.260 0) (effects (font (size 1.27 1.27)) (hide yes))))
+(global_label "HC_EN (PB10)" (shape input) (at 185.420 48.260 0) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify left)) (uuid "29b3852d-4f3f-4b99-813f-d2acd85c6052") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 185.420 48.260 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (wire (pts (xy 165.100 50.800) (xy 185.420 50.800)) (stroke (width 0) (type default)) (uuid "dfd203b7-ecf5-47db-ad0f-c43084b3aa31"))
 (global_label "PA3 (USART2_RX)" (shape output) (at 185.420 50.800 0) (fields_autoplaced yes) (effects (font (size 1.27 1.27)) (justify left)) (uuid "ad99b13a-257a-46e3-856f-3325aea4cbc4") (property "Intersheetrefs" "${INTERSHEET_REFS}" (at 185.420 50.800 0) (effects (font (size 1.27 1.27)) (hide yes))))
 (wire (pts (xy 165.100 53.340) (xy 170.180 53.340)) (stroke (width 0) (type default)) (uuid "a522f43d-399f-4caa-a7a8-a32d2acb2878"))

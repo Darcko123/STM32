@@ -4,8 +4,8 @@
  * @brief Implementación de la librería para el módulo Bluetooth HC-05 mediante UART en STM32.
  *
  * @author Daniel Ruiz
- * @date Sep 24, 2025
- * @version 1.2
+ * @date Diciembre 10, 2026
+ * @version 2.0.0
  */
 
 #include "HC05.h"
