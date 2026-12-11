@@ -24,8 +24,8 @@
 // ============================================================================
 
 /* -- Dimensiones visibles del panel -- */
-#define GC9A01_WIDTH        200U  /**< Ancho visible del panel en píxeles (columnas) */
-#define GC9A01_HEIGHT       200U  /**< Alto visible del panel en píxeles (filas)     */
+#define GC9A01_WIDTH        240U  /**< Ancho visible del panel en píxeles (columnas) */
+#define GC9A01_HEIGHT       240U  /**< Alto visible del panel en píxeles (filas)     */
 
 // ============================================================================
 // COLORES
