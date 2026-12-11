@@ -218,6 +218,81 @@ static GC9A01_Status_t gc9a01_RunInitSequence(void)
     return GC9A01_OK;
 }
 
+/**
+ * @brief Establece la ventana de direccionamiento activa para la siguiente escritura en RAM.
+ *
+ * @note En el camino exitoso deja CS bajo con RAMWR activo: los datos de píxel que
+ *       siguen deben enviarse en la misma transacción, y es quien los envía quien
+ *       libera CS.
+ *
+ * @param x Columna inicial de la ventana.
+ * @param y Fila inicial de la ventana.
+ * @param w Ancho de la ventana en píxeles.
+ * @param h Alto de la ventana en píxeles.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+static GC9A01_Status_t gc9a01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    gc9a01_Select();
+
+    if ((x != GC9A01_CurrentX) || (w != GC9A01_CurrentW) || (y != GC9A01_CurrentY) || (h != GC9A01_CurrentH))
+    {
+        /* GRAM de 240x240 sin offset: el panel es cuadrado, así que con MV=1 los
+         * límites de CASET/RASET siguen siendo los mismos. */
+        uint16_t xe = x + w - 1U;
+        uint16_t ye = y + h - 1U;
+
+        /* Una ventana fuera de la GRAM (o con w/h = 0, que desborda xe/ye) no se
+         * dibuja: el controlador daría la vuelta por los contadores de dirección. */
+        if ((w == 0U) || (h == 0U) || (xe >= GC9A01_WIDTH) || (ye >= GC9A01_HEIGHT))
+        {
+            gc9a01_Unselect();
+            return GC9A01_INVALID_PARAM;
+        }
+
+        status = gc9a01_WriteCommandRaw(GC9A01_CMD_CASET);
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x & 0xFFU)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe & 0xFFU)) : status;
+
+        status = (status == GC9A01_OK) ? gc9a01_WriteCommandRaw(GC9A01_CMD_RASET) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y & 0xFFU)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye >> 8)) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye & 0xFFU)) : status;
+
+        if (status != GC9A01_OK)
+        {
+            gc9a01_Unselect();
+            return status;
+        }
+
+        GC9A01_CurrentX = x;
+        GC9A01_CurrentY = y;
+        GC9A01_CurrentW = w;
+        GC9A01_CurrentH = h;
+    }
+
+    /* NO se libera CS en el camino exitoso: RAMWR y los píxeles deben viajar en la
+     * misma transacción. Si el propio RAMWR falla, el llamante no seguirá enviando
+     * datos, así que se libera aquí para no dejar el bus ocupado. */
+    status = gc9a01_WriteCommandRaw(GC9A01_CMD_RAMWR);
+    if (status != GC9A01_OK)
+    {
+        gc9a01_Unselect();
+    }
+    return status;
+}
+
 // ============================================================================
 // FUNCIONES PÚBLICAS
 // ============================================================================
@@ -327,81 +402,6 @@ GC9A01_Status_t GC9A01_DeInit(void)
     GC9A01_RST_Pin       = 0U;
     GC9A01_Initialized   = 0U;
 
-    return status;
-}
-
-/**
- * @brief Establece la ventana de direccionamiento activa para la siguiente escritura en RAM.
- *
- * @note En el camino exitoso deja CS bajo con RAMWR activo: los datos de píxel que
- *       siguen deben enviarse en la misma transacción, y es quien los envía quien
- *       libera CS.
- *
- * @param x Columna inicial de la ventana.
- * @param y Fila inicial de la ventana.
- * @param w Ancho de la ventana en píxeles.
- * @param h Alto de la ventana en píxeles.
- *
- * @return GC9A01_Status_t Estado de la operación.
- */
-GC9A01_Status_t GC9A01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
-{
-    GC9A01_Status_t status = GC9A01_OK;
-
-    if (!GC9A01_Initialized)
-    {
-        return GC9A01_NOT_INITIALIZED;
-    }
-
-    gc9a01_Select();
-
-    if ((x != GC9A01_CurrentX) || (w != GC9A01_CurrentW) || (y != GC9A01_CurrentY) || (h != GC9A01_CurrentH))
-    {
-        /* GRAM de 240x240 sin offset: el panel es cuadrado, así que con MV=1 los
-         * límites de CASET/RASET siguen siendo los mismos. */
-        uint16_t xe = x + w - 1U;
-        uint16_t ye = y + h - 1U;
-
-        /* Una ventana fuera de la GRAM (o con w/h = 0, que desborda xe/ye) no se
-         * dibuja: el controlador daría la vuelta por los contadores de dirección. */
-        if ((w == 0U) || (h == 0U) || (xe >= GC9A01_WIDTH) || (ye >= GC9A01_HEIGHT))
-        {
-            gc9a01_Unselect();
-            return GC9A01_INVALID_PARAM;
-        }
-
-        status = gc9a01_WriteCommandRaw(GC9A01_CMD_CASET);
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x >> 8)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(x & 0xFFU)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe >> 8)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(xe & 0xFFU)) : status;
-
-        status = (status == GC9A01_OK) ? gc9a01_WriteCommandRaw(GC9A01_CMD_RASET) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y >> 8)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(y & 0xFFU)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye >> 8)) : status;
-        status = (status == GC9A01_OK) ? gc9a01_WriteDataRaw((uint8_t)(ye & 0xFFU)) : status;
-
-        if (status != GC9A01_OK)
-        {
-            gc9a01_Unselect();
-            return status;
-        }
-
-        GC9A01_CurrentX = x;
-        GC9A01_CurrentY = y;
-        GC9A01_CurrentW = w;
-        GC9A01_CurrentH = h;
-    }
-
-    /* NO se libera CS en el camino exitoso: RAMWR y los píxeles deben viajar en la
-     * misma transacción. Si el propio RAMWR falla, el llamante no seguirá enviando
-     * datos, así que se libera aquí para no dejar el bus ocupado. */
-    status = gc9a01_WriteCommandRaw(GC9A01_CMD_RAMWR);
-    if (status != GC9A01_OK)
-    {
-        gc9a01_Unselect();
-    }
     return status;
 }
 

@@ -281,21 +281,6 @@ GC9A01_Status_t GC9A01_Init(SPI_HandleTypeDef* hspi,
 GC9A01_Status_t GC9A01_DeInit(void);
 
 /**
- * @brief Establece la ventana de direccionamiento activa para la siguiente escritura en RAM.
- *
- * @note En el camino exitoso deja CS bajo con RAMWR activo: los datos de píxel deben
- *       enviarse a continuación en la misma transacción.
- *
- * @param x Columna inicial de la ventana.
- * @param y Fila inicial de la ventana.
- * @param w Ancho de la ventana en píxeles.
- * @param h Alto de la ventana en píxeles.
- *
- * @return GC9A01_Status_t Estado de la operación.
- */
-GC9A01_Status_t GC9A01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h);
-
-/**
  * @brief Rota la pantalla y actualiza el ancho/alto internos.
  * 
  * @note La geometría interna solo se actualiza si el comando SPI es exitoso.
