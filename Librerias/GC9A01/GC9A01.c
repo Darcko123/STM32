@@ -293,6 +293,33 @@ static GC9A01_Status_t gc9a01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w
     return status;
 }
 
+/**
+ * @brief Envía un único píxel de color (RGB565, MSB primero) tras gc9a01_WriteAddrWindow().
+ *
+ * @note Asume CS bajo con RAMWR activo (lo deja así gc9a01_WriteAddrWindow). Es esta
+ *       función quien libera CS al terminar.
+ */
+static GC9A01_Status_t gc9a01_SendColor(uint16_t color)
+{
+    uint8_t data[2] = { (uint8_t)(color >> 8), (uint8_t)(color & 0xFFU) };
+    GC9A01_Status_t status;
+
+    HAL_GPIO_WritePin(GC9A01_DC_GPIO_Port, GC9A01_DC_Pin, GPIO_PIN_SET);
+    status = gc9a01_SPI_Send(data, 2U);
+    gc9a01_Unselect();
+    return status;
+}
+
+/**
+ * @brief Escribe un píxel cuyas coordenadas ya se validaron dentro de la pantalla
+ *        (equivalente a writePixelPreclipped() de Arduino_GFX).
+ */
+static GC9A01_Status_t gc9a01_WritePixelPreclipped(int16_t x, int16_t y, uint16_t color)
+{
+    GC9A01_Status_t status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, 1U, 1U);
+    return (status == GC9A01_OK) ? gc9a01_SendColor(color) : status;
+}
+
 // ============================================================================
 // FUNCIONES PÚBLICAS
 // ============================================================================
@@ -522,4 +549,47 @@ GC9A01_Status_t GC9A01_DisplayOff(void)
     HAL_Delay(GC9A01_SLPIN_DELAY);
 
     return GC9A01_OK;
+}
+
+// ============================================================================
+// FUNCIONES DE DIBUJO
+// ============================================================================
+
+/**
+ * @brief Escribe un píxel de color, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna del píxel.
+ * @param y Fila del píxel.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si el píxel cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_WritePixel(int16_t x, int16_t y, uint16_t color)
+{
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((x < 0) || (x >= (int16_t)GC9A01_Width) || (y < 0) || (y >= (int16_t)GC9A01_Height))
+    {
+        return GC9A01_OK; /* Fuera de los límites: se descarta silenciosamente, igual que Arduino_GFX */
+    }
+
+    return gc9a01_WritePixelPreclipped(x, y, color);
+}
+
+/**
+ * @brief Dibuja un píxel de color (alias de GC9A01_WritePixel, sin transacción separada
+ *        ya que este driver no agrupa varias operaciones en una sola transacción SPI).
+ *
+ * @param x Columna del píxel.
+ * @param y Fila del píxel.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawPixel(int16_t x, int16_t y, uint16_t color)
+{
+    return GC9A01_WritePixel(x, y, color);
 }

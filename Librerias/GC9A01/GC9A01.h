@@ -314,6 +314,29 @@ GC9A01_Status_t GC9A01_DisplayOn(void);
  */
 GC9A01_Status_t GC9A01_DisplayOff(void);
 
+/**
+ * @brief Escribe un píxel de color, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna del píxel.
+ * @param y Fila del píxel.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si el píxel cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_WritePixel(int16_t x, int16_t y, uint16_t color);
+
+/**
+ * @brief Dibuja un píxel de color (alias de GC9A01_WritePixel, sin transacción separada
+ *        ya que este driver no agrupa varias operaciones en una sola transacción SPI).
+ *
+ * @param x Columna del píxel.
+ * @param y Fila del píxel.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawPixel(int16_t x, int16_t y, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif
