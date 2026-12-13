@@ -337,6 +337,44 @@ GC9A01_Status_t GC9A01_WritePixel(int16_t x, int16_t y, uint16_t color);
  */
 GC9A01_Status_t GC9A01_DrawPixel(int16_t x, int16_t y, uint16_t color);
 
+/**
+ * @brief Dibuja una línea entre dos puntos (ambos extremos incluidos), recortando
+ *        contra los límites de la pantalla.
+ *
+ * @param x0 Columna del punto inicial.
+ * @param y0 Fila del punto inicial.
+ * @param x1 Columna del punto final.
+ * @param y1 Fila del punto final.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t color);
+
+/**
+ * @brief Dibuja una línea vertical, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna de la línea.
+ * @param y Fila superior de la línea (con h negativo, fila inferior).
+ * @param h Alto de la línea en píxeles; si es negativo, la línea crece hacia arriba desde y.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color);
+
+/**
+ * @brief Dibuja una línea horizontal, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna izquierda de la línea (con w negativo, columna derecha).
+ * @param y Fila de la línea.
+ * @param w Ancho de la línea en píxeles; si es negativo, la línea crece hacia la izquierda desde x.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif

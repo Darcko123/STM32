@@ -272,6 +272,9 @@ static GC9A01_Status_t gc9a01_WriteAddrWindow(uint16_t x, uint16_t y, uint16_t w
 
         if (status != GC9A01_OK)
         {
+            /* CASET pudo llegar al panel aunque RASET fallara: invalidar la caché
+             * para que la siguiente ventana se reenvíe completa. */
+            GC9A01_CurrentX = 0xFFFFU;
             gc9a01_Unselect();
             return status;
         }
@@ -310,6 +313,47 @@ static GC9A01_Status_t gc9a01_SendColor(uint16_t color)
     return status;
 }
 
+/** Número de píxeles por ráfaga SPI en gc9a01_FillColor() (2 bytes/píxel -> buffer de GC9A01_FILL_CHUNK*2 bytes). */
+#define GC9A01_FILL_CHUNK   64U
+
+/**
+ * @brief Repite un color RGB565 @p count veces dentro de una única transacción SPI (CS permanece bajo).
+ *
+ * @details Equivalente a writeFillRectPreclipped() de Arduino_GFX, pero evitando el costo de
+ *          togglear CS por cada píxel: se asume que GC9A01_WriteAddrWindow() ya dejó al panel
+ *          en RAMWR con CS bajo, y se mantiene la transacción abierta durante todo el volcado.
+ *          Es esta función quien libera CS al terminar.
+ *
+ *          Para reducir el overhead por llamada de HAL_SPI_Transmit, el color se replica en un
+ *          buffer de GC9A01_FILL_CHUNK píxeles y se envía en ráfagas, en lugar de 2 bytes por vez.
+ */
+static GC9A01_Status_t gc9a01_FillColor(uint16_t color, uint32_t count)
+{
+    uint8_t buf[GC9A01_FILL_CHUNK * 2U];
+    uint8_t hi = (uint8_t)(color >> 8);
+    uint8_t lo = (uint8_t)(color & 0xFFU);
+    GC9A01_Status_t status = GC9A01_OK;
+    uint16_t i;
+
+    /* Precargar el buffer con el color repetido */
+    for (i = 0U; i < sizeof(buf); i += 2U)
+    {
+        buf[i]      = hi;
+        buf[i + 1U] = lo;
+    }
+
+    HAL_GPIO_WritePin(GC9A01_DC_GPIO_Port, GC9A01_DC_Pin, GPIO_PIN_SET);
+    while ((count > 0U) && (status == GC9A01_OK))
+    {
+        uint32_t chunk = (count > GC9A01_FILL_CHUNK) ? GC9A01_FILL_CHUNK : count;
+        status = gc9a01_SPI_Send(buf, (uint16_t)(chunk * 2U));
+        count -= chunk;
+    }
+    gc9a01_Unselect();
+
+    return status;
+}
+
 /**
  * @brief Escribe un píxel cuyas coordenadas ya se validaron dentro de la pantalla
  *        (equivalente a writePixelPreclipped() de Arduino_GFX).
@@ -318,6 +362,58 @@ static GC9A01_Status_t gc9a01_WritePixelPreclipped(int16_t x, int16_t y, uint16_
 {
     GC9A01_Status_t status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, 1U, 1U);
     return (status == GC9A01_OK) ? gc9a01_SendColor(color) : status;
+}
+
+/**
+ * @brief Dibuja una línea diagonal mediante el algoritmo de Bresenham, píxel a píxel.
+ *
+ * @details Traducción de Arduino_GFX::writeSlashLine(), usado internamente por
+ *          GC9A01_DrawLine() cuando la línea no es perfectamente horizontal ni vertical.
+ *
+ *          Recibe coordenadas int16_t pero opera en int32_t: con extremos muy separados
+ *          (más de 32767 px) dx/err desbordarían en 16 bits, y con x1 = INT16_MAX el
+ *          contador del bucle daría la vuelta sin terminar nunca.
+ *
+ * @note ponytail: recorre también los píxeles fuera de pantalla (GC9A01_WritePixel los
+ *       descarta); recortar la línea antes (Cohen-Sutherland) si se dibujan líneas
+ *       enormes con frecuencia.
+ */
+static GC9A01_Status_t gc9a01_DrawSlashLine(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int32_t dx, dy, err, step, tmp;
+    bool steep = ((y1 > y0) ? (y1 - y0) : (y0 - y1)) > ((x1 > x0) ? (x1 - x0) : (x0 - x1));
+
+    if (steep)
+    {
+        tmp = x0; x0 = y0; y0 = tmp;
+        tmp = x1; x1 = y1; y1 = tmp;
+    }
+
+    if (x0 > x1)
+    {
+        tmp = x0; x0 = x1; x1 = tmp;
+        tmp = y0; y0 = y1; y1 = tmp;
+    }
+
+    dx = x1 - x0;
+    dy = (y1 > y0) ? (y1 - y0) : (y0 - y1);
+    err = dx >> 1;
+    step = (y0 < y1) ? 1 : -1;
+
+    for (; (x0 <= x1) && (status == GC9A01_OK); x0++)
+    {
+        status = steep ? GC9A01_WritePixel((int16_t)y0, (int16_t)x0, color)
+                       : GC9A01_WritePixel((int16_t)x0, (int16_t)y0, color);
+        err -= dy;
+        if (err < 0)
+        {
+            err += dx;
+            y0 += step;
+        }
+    }
+
+    return status;
 }
 
 // ============================================================================
@@ -592,4 +688,123 @@ GC9A01_Status_t GC9A01_WritePixel(int16_t x, int16_t y, uint16_t color)
 GC9A01_Status_t GC9A01_DrawPixel(int16_t x, int16_t y, uint16_t color)
 {
     return GC9A01_WritePixel(x, y, color);
+}
+
+/**
+ * @brief Dibuja una línea entre dos puntos (ambos extremos incluidos), recortando
+ *        contra los límites de la pantalla.
+ *
+ * @details Las líneas horizontales y verticales se delegan en GC9A01_DrawFastHLine() /
+ *          GC9A01_DrawFastVLine() (una sola ventana y ráfaga SPI); el resto se dibuja
+ *          píxel a píxel con Bresenham.
+ *
+ * @param x0 Columna del punto inicial.
+ * @param y0 Fila del punto inicial.
+ * @param x1 Columna del punto final.
+ * @param y1 Fila del punto final.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t color)
+{
+    int16_t tmp;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if (x0 == x1)
+    {
+        if (y0 > y1) { tmp = y0; y0 = y1; y1 = tmp; }
+        /* Recortar antes de restar: y1 - y0 + 1 desborda int16_t con extremos muy separados */
+        if (y0 < 0) { y0 = 0; }
+        if (y1 >= (int16_t)GC9A01_Height) { y1 = (int16_t)GC9A01_Height - 1; }
+        if (y0 > y1) { return GC9A01_OK; }
+        return GC9A01_DrawFastVLine(x0, y0, (int16_t)(y1 - y0 + 1), color);
+    }
+    else if (y0 == y1)
+    {
+        if (x0 > x1) { tmp = x0; x0 = x1; x1 = tmp; }
+        /* Recortar antes de restar: x1 - x0 + 1 desborda int16_t con extremos muy separados */
+        if (x0 < 0) { x0 = 0; }
+        if (x1 >= (int16_t)GC9A01_Width) { x1 = (int16_t)GC9A01_Width - 1; }
+        if (x0 > x1) { return GC9A01_OK; }
+        return GC9A01_DrawFastHLine(x0, y0, (int16_t)(x1 - x0 + 1), color);
+    }
+
+    return gc9a01_DrawSlashLine(x0, y0, x1, y1, color);
+}
+
+/**
+ * @brief Dibuja una línea vertical, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna de la línea.
+ * @param y Fila superior de la línea (con h negativo, fila inferior).
+ * @param h Alto de la línea en píxeles; si es negativo, la línea crece hacia arriba desde y.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((x < 0) || (x >= (int16_t)GC9A01_Width) || (h == 0))
+    {
+        return GC9A01_OK;
+    }
+
+    if (h < 0) { y += h + 1; h = -h; }
+    if (y < 0) { h += y; y = 0; }
+    if ((y + h) > (int16_t)GC9A01_Height) { h = (int16_t)GC9A01_Height - y; }
+    if (h <= 0)
+    {
+        return GC9A01_OK;
+    }
+
+    status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, 1U, (uint16_t)h);
+    return (status == GC9A01_OK) ? gc9a01_FillColor(color, (uint32_t)h) : status;
+}
+
+/**
+ * @brief Dibuja una línea horizontal, recortando contra los límites de la pantalla.
+ *
+ * @param x Columna izquierda de la línea (con w negativo, columna derecha).
+ * @param y Fila de la línea.
+ * @param w Ancho de la línea en píxeles; si es negativo, la línea crece hacia la izquierda desde x.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
+ */
+GC9A01_Status_t GC9A01_DrawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((y < 0) || (y >= (int16_t)GC9A01_Height) || (w == 0))
+    {
+        return GC9A01_OK;
+    }
+
+    if (w < 0) { x += w + 1; w = -w; }
+    if (x < 0) { w += x; x = 0; }
+    if ((x + w) > (int16_t)GC9A01_Width) { w = (int16_t)GC9A01_Width - x; }
+    if (w <= 0)
+    {
+        return GC9A01_OK;
+    }
+
+    status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, (uint16_t)w, 1U);
+    return (status == GC9A01_OK) ? gc9a01_FillColor(color, (uint32_t)w) : status;
 }
