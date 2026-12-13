@@ -529,6 +529,20 @@ GC9A01_Status_t GC9A01_DeInit(void)
 }
 
 /**
+ * @brief Devuelve el ancho lógico activo, ya intercambiado según la rotación.
+ *
+ * @details El código de aplicación no debe usar GC9A01_WIDTH/GC9A01_HEIGHT directamente:
+ *          esas constantes son la geometría del panel en Portrait, y quedan invertidas
+ *          en cuanto se llama a GC9A01_Rotate() con una orientación Landscape.
+ */
+uint16_t GC9A01_GetWidth(void)  { return GC9A01_Width; }
+
+/**
+ * @brief Devuelve el alto lógico activo, ya intercambiado según la rotación.
+ */
+uint16_t GC9A01_GetHeight(void) { return GC9A01_Height; }
+
+/**
  * @brief Rota la pantalla.
  *
  * @details El panel es cuadrado (240x240) y sin offset de GRAM, así que el ancho/alto
@@ -807,4 +821,83 @@ GC9A01_Status_t GC9A01_DrawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t c
 
     status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, (uint16_t)w, 1U);
     return (status == GC9A01_OK) ? gc9a01_FillColor(color, (uint32_t)w) : status;
+}
+
+/**
+ * @brief Dibuja un rectángulo sin relleno (equivalente a Arduino_GFX::drawRect()).
+ *
+ * @param x Columna de la esquina superior izquierda.
+ * @param y Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    status = GC9A01_DrawFastHLine(x, y, w, color);
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastHLine(x, y + h - 1, w, color) : status;
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastVLine(x, y, h, color) : status;
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastVLine(x + w - 1, y, h, color) : status;
+
+    return status;
+}
+
+/**
+ * @brief Rellena un rectángulo con un color, recortando contra los límites de la pantalla.
+ *
+ * @details Traducción de Arduino_GFX::writeFillRect(): acepta w/h negativos (se normalizan
+ *          moviendo la esquina) y descarta rectángulos completamente fuera de pantalla.
+ *
+ * @param x Columna de la primera esquina.
+ * @param y Fila de la primera esquina.
+ * @param w Ancho del rectángulo (negativo = hacia la izquierda de la esquina).
+ * @param h Alto del rectángulo (negativo = hacia arriba de la esquina).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_WriteFilledRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
+{
+    GC9A01_Status_t status;
+    int16_t maxX, maxY, x2, y2;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((w == 0) || (h == 0))
+    {
+        return GC9A01_OK;
+    }
+
+    if (w < 0) { x += w + 1; w = -w; }
+    if (h < 0) { y += h + 1; h = -h; }
+
+    maxX = (int16_t)GC9A01_Width - 1;
+    maxY = (int16_t)GC9A01_Height - 1;
+    x2 = x + w - 1;
+    y2 = y + h - 1;
+
+    if ((x > maxX) || (y > maxY) || (x2 < 0) || (y2 < 0))
+    {
+        return GC9A01_OK; /* Totalmente fuera de los límites */
+    }
+
+    if (x < 0) { x = 0; w = x2 + 1; }
+    if (y < 0) { y = 0; h = y2 + 1; }
+    if (x2 > maxX) { w = maxX - x + 1; }
+    if (y2 > maxY) { h = maxY - y + 1; }
+
+    status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h);
+    return (status == GC9A01_OK) ? gc9a01_FillColor(color, (uint32_t)w * (uint32_t)h) : status;
 }

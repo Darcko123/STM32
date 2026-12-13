@@ -253,6 +253,23 @@ extern "C" {
 #endif
 
 /**
+ * @brief Ancho lógico activo, ya intercambiado según la rotación en curso.
+ *
+ * @details Usar esto y no GC9A01_WIDTH en el código de aplicación: GC9A01_WIDTH es la
+ *          geometría en Portrait y queda invertida tras un GC9A01_Rotate() a Landscape.
+ *
+ * @return Ancho en píxeles.
+ */
+uint16_t GC9A01_GetWidth(void);
+
+/**
+ * @brief Alto lógico activo, ya intercambiado según la rotación en curso.
+ *
+ * @return Alto en píxeles.
+ */
+uint16_t GC9A01_GetHeight(void);
+
+/**
  * @brief Inicializa el módulo GC9A01.
  *
  * Valida la configuración del SPI, hace el reset por hardware, envía la secuencia
@@ -374,6 +391,35 @@ GC9A01_Status_t GC9A01_DrawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t c
  * @return GC9A01_Status_t Estado de la operación (GC9A01_OK también si la línea cae fuera de pantalla).
  */
 GC9A01_Status_t GC9A01_DrawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color);
+
+/**
+ * @brief Dibuja un rectángulo sin relleno (equivalente a Arduino_GFX::drawRect()).
+ *
+ * @param x Columna de la esquina superior izquierda.
+ * @param y Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
+
+/**
+ * @brief Rellena un rectángulo con un color, recortando contra los límites de la pantalla.
+ *
+ * @details Traducción de Arduino_GFX::writeFillRect(): acepta w/h negativos (se normalizan
+ *          moviendo la esquina) y descarta rectángulos completamente fuera de pantalla.
+ *
+ * @param x Columna de la primera esquina.
+ * @param y Fila de la primera esquina.
+ * @param w Ancho del rectángulo (negativo = hacia la izquierda de la esquina).
+ * @param h Alto del rectángulo (negativo = hacia arriba de la esquina).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_WriteFilledRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 
 #ifdef __cplusplus
 }
