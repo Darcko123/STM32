@@ -705,6 +705,24 @@ GC9A01_Status_t GC9A01_DrawPixel(int16_t x, int16_t y, uint16_t color)
 }
 
 /**
+ * @brief Rellena toda la pantalla con un color (alias de GC9A01_WriteFilledRectangle
+ *        sobre el área completa, equivalente a Arduino_GFX::fillScreen()).
+ *
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_FillScreen(uint16_t color)
+{
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    return GC9A01_WriteFilledRectangle(0, 0, (int16_t)GC9A01_Width, (int16_t)GC9A01_Height, color);
+}
+
+/**
  * @brief Dibuja una línea entre dos puntos (ambos extremos incluidos), recortando
  *        contra los límites de la pantalla.
  *
@@ -900,4 +918,20 @@ GC9A01_Status_t GC9A01_WriteFilledRectangle(int16_t x, int16_t y, int16_t w, int
 
     status = gc9a01_WriteAddrWindow((uint16_t)x, (uint16_t)y, (uint16_t)w, (uint16_t)h);
     return (status == GC9A01_OK) ? gc9a01_FillColor(color, (uint32_t)w * (uint32_t)h) : status;
+}
+
+/**
+ * @brief Dibuja (rellena) un rectángulo con un color (alias de GC9A01_WriteFilledRectangle).
+ *
+ * @param x Columna de la primera esquina.
+ * @param y Fila de la primera esquina.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
+{
+    return GC9A01_WriteFilledRectangle(x, y, w, h, color);
 }
