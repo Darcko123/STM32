@@ -416,6 +416,115 @@ static GC9A01_Status_t gc9a01_DrawSlashLine(int32_t x0, int32_t y0, int32_t x1, 
     return status;
 }
 
+/**
+ * @brief Dibuja uno o más cuadrantes del contorno de un círculo, usado por GC9A01_DrawRoundRect()
+ *        para trazar las cuatro esquinas (equivalente a Adafruit_GFX::drawCircleHelper()).
+ */
+static GC9A01_Status_t gc9a01_DrawCircleHelper(int16_t x0, int16_t y0, int16_t r, uint8_t cornername, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int16_t f = 1 - r;
+    int16_t ddF_x = 1;
+    int16_t ddF_y = -2 * r;
+    int16_t x = 0;
+    int16_t y = r;
+
+    while ((x < y) && (status == GC9A01_OK))
+    {
+        if (f >= 0)
+        {
+            y--;
+            ddF_y += 2;
+            f += ddF_y;
+        }
+        x++;
+        ddF_x += 2;
+        f += ddF_x;
+
+        if (cornername & 0x4)
+        {
+            status = GC9A01_WritePixel(x0 + x, y0 + y, color);
+            status = (status == GC9A01_OK) ? GC9A01_WritePixel(x0 + y, y0 + x, color) : status;
+        }
+        if ((cornername & 0x2) && (status == GC9A01_OK))
+        {
+            status = GC9A01_WritePixel(x0 + x, y0 - y, color);
+            status = (status == GC9A01_OK) ? GC9A01_WritePixel(x0 + y, y0 - x, color) : status;
+        }
+        if ((cornername & 0x8) && (status == GC9A01_OK))
+        {
+            status = GC9A01_WritePixel(x0 - y, y0 + x, color);
+            status = (status == GC9A01_OK) ? GC9A01_WritePixel(x0 - x, y0 + y, color) : status;
+        }
+        if ((cornername & 0x1) && (status == GC9A01_OK))
+        {
+            status = GC9A01_WritePixel(x0 - y, y0 - x, color);
+            status = (status == GC9A01_OK) ? GC9A01_WritePixel(x0 - x, y0 - y, color) : status;
+        }
+    }
+
+    return status;
+}
+
+/**
+ * @brief Rellena uno o más cuadrantes de un círculo mediante franjas verticales, usado por
+ *        NV3007_DrawFilledRoundRect() para las cuatro esquinas (equivalente a
+ *        Adafruit_GFX::fillCircleHelper()).
+ */
+static GC9A01_Status_t gc9a01_FillCircleHelper(int16_t x0, int16_t y0, int16_t r, uint8_t corners, int16_t delta, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int16_t f = 1 - r;
+    int16_t ddF_x = 1;
+    int16_t ddF_y = -2 * r;
+    int16_t x = 0;
+    int16_t y = r;
+    int16_t px = x;
+    int16_t py = y;
+
+    delta++;
+
+    while ((x < y) && (status == GC9A01_OK))
+    {
+        if (f >= 0)
+        {
+            y--;
+            ddF_y += 2;
+            f += ddF_y;
+        }
+        x++;
+        ddF_x += 2;
+        f += ddF_x;
+
+        if (x < (y + 1))
+        {
+            if (corners & 1)
+            {
+                status = GC9A01_DrawFastVLine(x0 + x, y0 - y, (2 * y) + delta, color);
+            }
+            if ((corners & 2) && (status == GC9A01_OK))
+            {
+                status = GC9A01_DrawFastVLine(x0 - x, y0 - y, (2 * y) + delta, color);
+            }
+        }
+        if ((y != py) && (status == GC9A01_OK))
+        {
+            if (corners & 1)
+            {
+                status = GC9A01_DrawFastVLine(x0 + py, y0 - px, (2 * px) + delta, color);
+            }
+            if ((corners & 2) && (status == GC9A01_OK))
+            {
+                status = GC9A01_DrawFastVLine(x0 - py, y0 - px, (2 * px) + delta, color);
+            }
+            py = y;
+        }
+        px = x;
+    }
+
+    return status;
+}
+
 // ============================================================================
 // FUNCIONES PÚBLICAS
 // ============================================================================
@@ -934,4 +1043,76 @@ GC9A01_Status_t GC9A01_WriteFilledRectangle(int16_t x, int16_t y, int16_t w, int
 GC9A01_Status_t GC9A01_DrawFilledRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color)
 {
     return GC9A01_WriteFilledRectangle(x, y, w, h, color);
+}
+
+/**
+ * @brief Dibuja un rectángulo de esquinas redondeadas sin relleno, combinando los lados rectos
+ *        con cuatro cuadrantes de círculo en las esquinas (equivalente a Arduino_GFX::drawRoundRect()).
+ *
+ * @param x0 Columna de la esquina superior izquierda.
+ * @param y0 Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param radius Radio de las esquinas (se recorta a la mitad del lado menor).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t h, int16_t radius, uint16_t color)
+{
+    GC9A01_Status_t status;
+    int16_t max_radius;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    max_radius = ((w < h) ? w : h) / 2;
+    if (radius > max_radius) { radius = max_radius; }
+
+    status = GC9A01_DrawFastHLine(x0 + radius, y0, w - 2 * radius, color);
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastHLine(x0 + radius, y0 + h - 1, w - 2 * radius, color) : status;
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastVLine(x0, y0 + radius, h - 2 * radius, color) : status;
+    status = (status == GC9A01_OK) ? GC9A01_DrawFastVLine(x0 + w - 1, y0 + radius, h - 2 * radius, color) : status;
+
+    status = (status == GC9A01_OK) ? gc9a01_DrawCircleHelper(x0 + radius, y0 + radius, radius, 1, color) : status;
+    status = (status == GC9A01_OK) ? gc9a01_DrawCircleHelper(x0 + w - radius - 1, y0 + radius, radius, 2, color) : status;
+    status = (status == GC9A01_OK) ? gc9a01_DrawCircleHelper(x0 + w - radius - 1, y0 + h - radius - 1, radius, 4, color) : status;
+    status = (status == GC9A01_OK) ? gc9a01_DrawCircleHelper(x0 + radius, y0 + h - radius - 1, radius, 8, color) : status;
+
+    return status;
+}
+
+/**
+ * @brief Dibuja (rellena) un rectángulo de esquinas redondeadas, combinando un rectángulo central
+ *        con dos cuadrantes de círculo relleno por lado (equivalente a Arduino_GFX::fillRoundRect()).
+ *
+ * @param x0 Columna de la esquina superior izquierda.
+ * @param y0 Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param radius Radio de las esquinas (se recorta a la mitad del lado menor).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t h, int16_t radius, uint16_t color)
+{
+    GC9A01_Status_t status;
+    int16_t max_radius;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    max_radius = ((w < h) ? w : h) / 2;
+    if (radius > max_radius) { radius = max_radius; }
+
+    status = GC9A01_WriteFilledRectangle(x0 + radius, y0, w - 2 * radius, h, color);
+    status = (status == GC9A01_OK) ? gc9a01_FillCircleHelper(x0 + w - radius - 1, y0 + radius, radius, 1, h - 2 * radius - 1, color) : status;
+    status = (status == GC9A01_OK) ? gc9a01_FillCircleHelper(x0 + radius, y0 + radius, radius, 2, h - 2 * radius - 1, color) : status;
+
+    return status;
 }

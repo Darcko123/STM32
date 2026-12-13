@@ -444,6 +444,36 @@ GC9A01_Status_t GC9A01_WriteFilledRectangle(int16_t x, int16_t y, int16_t w, int
  */
 GC9A01_Status_t GC9A01_DrawFilledRectangle(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color);
 
+/**
+ * @brief Dibuja un rectángulo de esquinas redondeadas sin relleno, combinando los lados rectos
+ *        con cuatro cuadrantes de círculo en las esquinas (equivalente a Arduino_GFX::drawRoundRect()).
+ *
+ * @param x0 Columna de la esquina superior izquierda.
+ * @param y0 Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param radius Radio de las esquinas (se recorta a la mitad del lado menor).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t h, int16_t radius, uint16_t color);
+
+/**
+ * @brief Dibuja (rellena) un rectángulo de esquinas redondeadas, combinando un rectángulo central
+ *        con dos cuadrantes de círculo relleno por lado (equivalente a Arduino_GFX::fillRoundRect()).
+ *
+ * @param x0 Columna de la esquina superior izquierda.
+ * @param y0 Fila de la esquina superior izquierda.
+ * @param w Ancho del rectángulo.
+ * @param h Alto del rectángulo.
+ * @param radius Radio de las esquinas (se recorta a la mitad del lado menor).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t h, int16_t radius, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif
