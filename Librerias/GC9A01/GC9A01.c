@@ -2138,3 +2138,20 @@ GC9A01_Status_t GC9A01_Puts(uint16_t x, uint16_t y, const char* str, LCD_FontDef
 
     return GC9A01_OK;
 }
+
+/**
+ * @brief Calcula el bounding-box en píxeles de una cadena para una fuente dada.
+ *
+ * @param[in]  str    Puntero a la cadena terminada en nulo.
+ * @param[in]  font   Puntero a la definición de la fuente.
+ * @param[out] width  Ancho total en píxeles.
+ * @param[out] height Alto total en píxeles.
+ */
+void GC9A01_GetStringSize(char* str, LCD_FontDef_t* font, uint16_t* width, uint16_t* height)
+{
+    uint16_t w = 0U;
+    if (str == NULL || font == NULL || width == NULL || height == NULL) { return; }
+    *height = font->FontHeight;
+    while (*str++) { w += font->FontWidth; }
+    *width = w;
+}
