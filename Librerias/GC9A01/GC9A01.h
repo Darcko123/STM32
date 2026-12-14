@@ -568,6 +568,57 @@ GC9A01_Status_t GC9A01_DrawEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t r
  */
 GC9A01_Status_t GC9A01_DrawFilledEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color);
 
+/**
+ * @brief Dibuja el contorno de un arco (sector de anillo) entre dos ángulos.
+ *
+ * @details Traza las cuatro aristas que delimitan el sector: las dos curvas
+ *          (exterior de radio @p r1 e interior de radio @p r2) y las dos rectas
+ *          radiales en los ángulos inicial y final.
+ *
+ *          Los ángulos van en grados, con 0° en la derecha y creciendo en sentido
+ *          horario (hacia abajo).
+ *
+ *          Si start == end (p. ej. 45° y 45°) el sector degenera y solo se
+ *          traza la arista radial. Si start y end coinciden tras normalizar pero
+ *          difieren en los valores originales (p. ej. 0° y 360°), el barrido es
+ *          completo y se dibuja el anillo entero (solo las dos
+ *          curvas, sin aristas radiales).
+ *
+ * @param x0 Columna del centro del arco.
+ * @param y0 Fila del centro del arco.
+ * @param r1 Radio exterior del arco.
+ * @param r2 Radio interior del arco.
+ * @param start Ángulo inicial en grados (0° = derecha, sentido horario).
+ * @param end Ángulo final en grados.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawArc(int16_t x0, int16_t y0, int16_t r1, int16_t r2, float start, float end, uint16_t color);
+
+/**
+ * @brief Dibuja un arco relleno (sector de anillo) entre dos ángulos.
+ *
+ * @details Rellena el sector completo, del radio @p r2 al @p r1, entre los
+ *          ángulos inicial y final.
+ *
+ *          Si start == end (p. ej. 45° y 45°) el sector degenera y solo se
+ *          rellena la arista radial. Si start y end coinciden tras normalizar
+ *          pero difieren en los valores originales (p. ej. 0° y 360°), el
+ *          barrido es completo y se rellena el anillo entero.
+ *
+ * @param x0 Columna del centro del arco.
+ * @param y0 Fila del centro del arco.
+ * @param r1 Radio exterior del arco.
+ * @param r2 Radio interior del arco.
+ * @param start Ángulo inicial en grados (0° = derecha, sentido horario).
+ * @param end Ángulo final en grados.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledArc(int16_t x0, int16_t y0, int16_t r1, int16_t r2, float start, float end, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif
