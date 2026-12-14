@@ -1940,3 +1940,51 @@ GC9A01_Status_t GC9A01_DrawFilledArc(int16_t x0, int16_t y0, int16_t r1, int16_t
 
     return gc9a01_FillArcBand(x0, y0, r1, r2, a0, sweep, color);
 }
+
+/**
+ * @brief Dibuja un bitmap monocromo (1 bit por píxel) residente en memoria, usando el color
+ *        indicado para los bits activos y descartando los bits inactivos (transparentes)
+ *        (equivalente a Arduino_GFX::drawBitmap()).
+ *
+ * @param x Columna de la esquina superior izquierda.
+ * @param y Fila de la esquina superior izquierda.
+ * @param bitmap Arreglo de bytes con el bitmap monocromo (MSB primero, relleno a byte completo por fila).
+ * @param w Ancho del bitmap en píxeles.
+ * @param h Alto del bitmap en píxeles.
+ * @param color Color en formato RGB565 para los bits activos.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawBitmap(int16_t x, int16_t y, const uint8_t bitmap[], int16_t w, int16_t h, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int16_t byteWidth = (int16_t)((w + 7) / 8); /* Relleno de fila a byte completo */
+    uint8_t byte = 0;
+    int16_t i, j;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    for (j = 0; (j < h) && (status == GC9A01_OK); j++, y++)
+    {
+        for (i = 0; (i < w) && (status == GC9A01_OK); i++)
+        {
+            if (i & 7)
+            {
+                byte <<= 1;
+            }
+            else
+            {
+                byte = bitmap[(j * byteWidth) + (i / 8)];
+            }
+            if (byte & 0x80)
+            {
+                status = GC9A01_WritePixel(x + i, y, color);
+            }
+        }
+    }
+
+    return status;
+}

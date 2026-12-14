@@ -619,6 +619,22 @@ GC9A01_Status_t GC9A01_DrawArc(int16_t x0, int16_t y0, int16_t r1, int16_t r2, f
  */
 GC9A01_Status_t GC9A01_DrawFilledArc(int16_t x0, int16_t y0, int16_t r1, int16_t r2, float start, float end, uint16_t color);
 
+/**
+ * @brief Dibuja un bitmap monocromo (1 bit por píxel) residente en memoria, usando el color
+ *        indicado para los bits activos y descartando los bits inactivos (transparentes)
+ *        (equivalente a Arduino_GFX::drawBitmap()).
+ *
+ * @param x Columna de la esquina superior izquierda.
+ * @param y Fila de la esquina superior izquierda.
+ * @param bitmap Arreglo de bytes con el bitmap monocromo (MSB primero, relleno a byte completo por fila).
+ * @param w Ancho del bitmap en píxeles.
+ * @param h Alto del bitmap en píxeles.
+ * @param color Color en formato RGB565 para los bits activos.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawBitmap(int16_t x, int16_t y, const uint8_t bitmap[], int16_t w, int16_t h, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif
