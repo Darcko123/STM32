@@ -506,6 +506,61 @@ GC9A01_Status_t GC9A01_DrawTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t 
  */
 GC9A01_Status_t GC9A01_DrawFilledTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color);
 
+/**
+ * @brief Dibuja el contorno de una elipse mediante el algoritmo de punto medio de Zingl.
+ *
+ * @details Traza la elipse de semiejes @p rx y @p ry centrada en (@p x0, @p y0) aprovechando
+ *          la simetría de la figura: en cada paso se dibujan los cuatro puntos simétricos
+ *          (los dos extremos superiores y los dos inferiores), por lo que el número de
+ *          iteraciones es la mitad del número de píxeles del contorno.
+ *
+ *          Es el mismo algoritmo (variante entera de Zingl) que usa ILI9341_DrawEllipse(),
+ *          de modo que ambas librerías dibujan la elipse con idéntica geometría.
+ *
+ *          Los píxeles que caen fuera de la pantalla se descartan silenciosamente
+ *          (GC9A01_WritePixelClipped()), igual que en el resto de primitivas del driver.
+ *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
+ *          vertical/horizontal, que además recorren el tramo con una sola transacción SPI.
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param rx Semieje horizontal en píxeles (no negativo).
+ * @param ry Semieje vertical en píxeles (no negativo).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color);
+
+/**
+ * @brief Dibuja una elipse rellena de color.
+ *
+ * @details Recorre la elipse con el mismo algoritmo de punto medio de Zingl que
+ *          GC9A01_DrawEllipse(), pero en lugar de graficar los cuatro puntos simétricos de
+ *          cada paso, rellena cada fila visitada con un tramo horizontal completo.
+ *
+ *          Aprovecha la simetría de la figura para trazar solo un cuadrante: en cada paso
+ *          se rellenan las dos filas (ya y yb) con el mismo intervalo de columnas (xa…xb),
+ *          que es exactamente la extensión horizontal de la elipse en esas filas.
+ *
+ *          Cada fila se escribe con una única transacción SPI (ventana + ráfaga de datos),
+ *          por lo que el coste es de ~2 × ry transacciones, muy por debajo del de pintar
+ *          píxel a píxel. Las filas visitadas son contiguas: el algoritmo avanza como
+ *          máximo un paso por fila, así que no queda ninguna sin rellenar.
+ *
+ *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
+ *          vertical/horizontal.
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param rx Semieje horizontal en píxeles (no negativo).
+ * @param ry Semieje vertical en píxeles (no negativo).
+ * @param color Color de relleno en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif

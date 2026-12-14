@@ -365,6 +365,24 @@ static GC9A01_Status_t gc9a01_WritePixelPreclipped(int16_t x, int16_t y, uint16_
 }
 
 /**
+ * @brief Escribe un píxel con coordenadas de 32 bits, recortando contra los límites de la pantalla.
+ *
+ * @details GC9A01_WritePixel() recibe coordenadas int16_t: convertir sin más una coordenada
+ *          de 32 bits fuera del rango [-32768, 32767] desbordaría y "reentraría" en pantalla,
+ *          pintando un píxel donde no toca. Esta variante recorta en 32 bits y solo entonces
+ *          convierte, de modo que el recorte de las primitivas con semiejes grandes es exacto.
+ */
+static GC9A01_Status_t gc9a01_WritePixelClipped(int32_t x, int32_t y, uint16_t color)
+{
+    if ((x < 0) || (y < 0) || (x >= (int32_t)GC9A01_GetWidth()) || (y >= (int32_t)GC9A01_GetHeight()))
+    {
+        return GC9A01_OK; /* Fuera de los límites: se descarta silenciosamente */
+    }
+
+    return GC9A01_WritePixel((int16_t)x, (int16_t)y, color);
+}
+
+/**
  * @brief Dibuja una línea diagonal mediante el algoritmo de Bresenham, píxel a píxel.
  *
  * @details Traducción de Arduino_GFX::writeSlashLine(), usado internamente por
@@ -523,6 +541,38 @@ static GC9A01_Status_t gc9a01_FillCircleHelper(int16_t x0, int16_t y0, int16_t r
     }
 
     return status;
+}
+
+/**
+ * @brief Rellena un tramo horizontal con coordenadas de 32 bits, recortando contra los límites
+ *        de la pantalla.
+ *
+ * @details El recorte previo en 32 bits evita dos problemas de las primitivas con semiejes
+ *          grandes: el desbordamiento de la longitud del tramo al convertirla a int16_t, y el
+ *          desbordamiento de la coordenada inicial (que, al desbordar, "reentraría" en la
+ *          pantalla y pintaría píxeles donde no toca).
+ *
+ *          El tramo ya recortado se delega en GC9A01_DrawFastHLine(), que lo escribe con una
+ *          sola transacción SPI (ventana + ráfaga de datos).
+ */
+static GC9A01_Status_t gc9a01_DrawHSpanClipped(int32_t xL, int32_t xR, int32_t y, uint16_t color)
+{
+    int32_t tmp;
+
+    if ((y < 0) || (y >= (int32_t)GC9A01_Height))
+    {
+        return GC9A01_OK; /* Fuera de los límites: se descarta silenciosamente */
+    }
+
+    if (xL > xR) { tmp = xL; xL = xR; xR = tmp; }
+    if (xL < 0) { xL = 0; }
+    if (xR > (int32_t)GC9A01_Width - 1) { xR = (int32_t)GC9A01_Width - 1; }
+    if (xL > xR)
+    {
+        return GC9A01_OK; /* El tramo queda completamente fuera de pantalla */
+    }
+
+    return GC9A01_DrawFastHLine((int16_t)xL, (int16_t)y, (int16_t)(xR - xL + 1), color);
 }
 
 // ============================================================================
@@ -1232,4 +1282,219 @@ GC9A01_Status_t GC9A01_DrawFilledTriangle(int16_t x0, int16_t y0, int16_t x1, in
     }
 
     return status;
+}
+
+/**
+ * @brief Dibuja el contorno de una elipse mediante el algoritmo de punto medio de Zingl.
+ *
+ * @details Traza la elipse de semiejes @p rx y @p ry centrada en (@p x0, @p y0) aprovechando
+ *          la simetría de la figura: en cada paso se dibujan los cuatro puntos simétricos
+ *          (los dos extremos superiores y los dos inferiores), por lo que el número de
+ *          iteraciones es la mitad del número de píxeles del contorno.
+ *
+ *          Es el mismo algoritmo (variante entera de Zingl) que usa ILI9341_DrawEllipse(),
+ *          de modo que ambas librerías dibujan la elipse con idéntica geometría.
+ *
+ *          Los píxeles que caen fuera de la pantalla se descartan silenciosamente
+ *          (GC9A01_WritePixelClipped()), igual que en el resto de primitivas del driver.
+ *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
+ *          vertical/horizontal, que además recorren el tramo con una sola transacción SPI.
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param rx Semieje horizontal en píxeles (no negativo).
+ * @param ry Semieje vertical en píxeles (no negativo).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int32_t xa, xb, ya, yb;
+    int32_t a, b, b1;
+    int32_t dx, dy, err, e2;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+    if ((rx < 0) || (ry < 0))
+    {
+        return GC9A01_INVALID_PARAM;
+    }
+
+    /* Casos degenerados: elipse degenerada en una línea. Se delega en las primitivas
+     * rápidas, que recortan el tramo contra los límites de la pantalla. */
+    if (rx == 0)
+    {
+        int32_t ytop = (int32_t)y0 - (int32_t)ry;
+        int32_t h    = (int32_t)2 * (int32_t)ry + 1;
+
+        if (ytop < -32768) { ytop = -32768; }
+        if (ytop >  32767) { ytop =  32767; }
+        if (h    >  32767) { h    =  32767; }
+
+        return GC9A01_DrawFastVLine(x0, (int16_t)ytop, (int16_t)h, color);
+    }
+    if (ry == 0)
+    {
+        int32_t xleft = (int32_t)x0 - (int32_t)rx;
+        int32_t w     = (int32_t)2 * (int32_t)rx + 1;
+
+        if (xleft < -32768) { xleft = -32768; }
+        if (xleft >  32767) { xleft =  32767; }
+        if (w     >  32767) { w     =  32767; }
+
+        return GC9A01_DrawFastHLine((int16_t)xleft, y0, (int16_t)w, color);
+    }
+
+    xa = (int32_t)x0 - (int32_t)rx;
+    xb = (int32_t)x0 + (int32_t)rx;
+    ya = (int32_t)y0 - (int32_t)ry;
+    yb = (int32_t)y0 + (int32_t)ry;
+
+    a  = xb - xa;
+    b  = yb - ya;
+    b1 = b & 1;
+
+    dx  = 4 * (1 - a) * b * b;
+    dy  = 4 * (b1 + 1) * a * a;
+    err = dx + dy + b1 * a * a;
+
+    ya += (b + 1) / 2;
+    yb  = ya - b1;
+    a  *= 8 * a;
+    b1  = 8 * b * b;
+
+    do
+    {
+        status = gc9a01_WritePixelClipped(xb, ya, color);
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xa, ya, color) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xa, yb, color) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xb, yb, color) : status;
+        if (status != GC9A01_OK) { return status; }
+
+        e2 = 2 * err;
+        if (e2 <= dy) { ya++; yb--; dy += a; err += dy; }
+        if (e2 >= dx || 2 * err > dy) { xa++; xb--; dx += b1; err += dx; }
+    } while (xa <= xb);
+
+    /* Remate de puntas para elipses muy achatadas (a == 0 en algún eje). */
+    while (ya - yb < b)
+    {
+        status = gc9a01_WritePixelClipped(xa - 1, ya, color);
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xb + 1, ya, color) : status;
+        ya++;
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xa - 1, yb, color) : status;
+        status = (status == GC9A01_OK) ? gc9a01_WritePixelClipped(xb + 1, yb, color) : status;
+        yb--;
+        if (status != GC9A01_OK) { return status; }
+    }
+
+    return GC9A01_OK;
+}
+
+/**
+ * @brief Dibuja una elipse rellena de color.
+ *
+ * @details Recorre la elipse con el mismo algoritmo de punto medio de Zingl que
+ *          GC9A01_DrawEllipse(), pero en lugar de graficar los cuatro puntos simétricos de
+ *          cada paso, rellena cada fila visitada con un tramo horizontal completo.
+ *
+ *          Aprovecha la simetría de la figura para trazar solo un cuadrante: en cada paso
+ *          se rellenan las dos filas (ya y yb) con el mismo intervalo de columnas (xa…xb),
+ *          que es exactamente la extensión horizontal de la elipse en esas filas.
+ *
+ *          Cada fila se escribe con una única transacción SPI (ventana + ráfaga de datos),
+ *          por lo que el coste es de ~2 × ry transacciones, muy por debajo del de pintar
+ *          píxel a píxel. Las filas visitadas son contiguas: el algoritmo avanza como
+ *          máximo un paso por fila, así que no queda ninguna sin rellenar.
+ *
+ *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
+ *          vertical/horizontal.
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param rx Semieje horizontal en píxeles (no negativo).
+ * @param ry Semieje vertical en píxeles (no negativo).
+ * @param color Color de relleno en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int32_t xa, xb, ya, yb;
+    int32_t a, b, b1;
+    int32_t dx, dy, err, e2;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+    if ((rx < 0) || (ry < 0))
+    {
+        return GC9A01_INVALID_PARAM;
+    }
+
+    /* Casos degenerados: la elipse se reduce a una línea. */
+    if (rx == 0)
+    {
+        int32_t ytop = (int32_t)y0 - (int32_t)ry;
+        int32_t h    = (int32_t)2 * (int32_t)ry + 1;
+
+        if (ytop < -32768) { ytop = -32768; }
+        if (ytop >  32767) { ytop =  32767; }
+        if (h    >  32767) { h    =  32767; }
+
+        return GC9A01_DrawFastVLine(x0, (int16_t)ytop, (int16_t)h, color);
+    }
+    if (ry == 0)
+    {
+        return gc9a01_DrawHSpanClipped((int32_t)x0 - (int32_t)rx,
+                                       (int32_t)x0 + (int32_t)rx,
+                                       (int32_t)y0, color);
+    }
+
+    xa = (int32_t)x0 - (int32_t)rx;
+    xb = (int32_t)x0 + (int32_t)rx;
+    ya = (int32_t)y0 - (int32_t)ry;
+    yb = (int32_t)y0 + (int32_t)ry;
+
+    a  = xb - xa;
+    b  = yb - ya;
+    b1 = b & 1;
+
+    dx  = 4 * (1 - a) * b * b;
+    dy  = 4 * (b1 + 1) * a * a;
+    err = dx + dy + b1 * a * a;
+
+    ya += (b + 1) / 2;
+    yb  = ya - b1;
+    a  *= 8 * a;
+    b1  = 8 * b * b;
+
+    do
+    {
+        status = gc9a01_DrawHSpanClipped(xa, xb, ya, color);
+        status = (status == GC9A01_OK) ? gc9a01_DrawHSpanClipped(xa, xb, yb, color) : status;
+        if (status != GC9A01_OK) { return status; }
+
+        e2 = 2 * err;
+        if (e2 <= dy) { ya++; yb--; dy += a; err += dy; }
+        if (e2 >= dx || 2 * err > dy) { xa++; xb--; dx += b1; err += dx; }
+    } while (xa <= xb);
+
+    /* Remate de puntas para elipses muy achatadas (a == 0 en algún eje). */
+    while (ya - yb < b)
+    {
+        ya++;
+        yb--;
+        status = gc9a01_DrawHSpanClipped(xa - 1, xb + 1, ya, color);
+        status = (status == GC9A01_OK) ? gc9a01_DrawHSpanClipped(xa - 1, xb + 1, yb, color) : status;
+        if (status != GC9A01_OK) { return status; }
+    }
+
+    return GC9A01_OK;
 }
