@@ -635,6 +635,25 @@ GC9A01_Status_t GC9A01_DrawFilledArc(int16_t x0, int16_t y0, int16_t r1, int16_t
  */
 GC9A01_Status_t GC9A01_DrawBitmap(int16_t x, int16_t y, const uint8_t bitmap[], int16_t w, int16_t h, uint16_t color);
 
+/**
+ * @brief Renderiza un carácter ASCII imprimible (32..126) en la pantalla.
+ *
+ * @details Abre una ventana del tamaño de la celda y vuelca el glifo fila a fila
+ *          dentro de una única transacción RAMWR (CS bajo), en lugar de un
+ *          GC9A01_WritePixel() por píxel. Cada fila de la fuente es un uint16_t
+ *          con el píxel izquierdo en el bit 15, de ahí el límite de 16 px de ancho.
+ *
+ * @param x Columna superior izquierda de la celda del carácter.
+ * @param y Fila superior izquierda de la celda del carácter.
+ * @param c Carácter a mostrar (fuera de 32..126 se ignora y devuelve GC9A01_OK).
+ * @param font Puntero a la definición de la fuente (lcd_fonts.h).
+ * @param foreground Color del carácter en formato RGB565.
+ * @param background Color de fondo de la celda en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_Putc(uint16_t x, uint16_t y, char c, LCD_FontDef_t* font, uint16_t foreground, uint16_t background);
+
 #ifdef __cplusplus
 }
 #endif

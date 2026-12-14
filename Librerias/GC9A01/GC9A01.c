@@ -320,7 +320,7 @@ static GC9A01_Status_t gc9a01_SendColor(uint16_t color)
  * @brief Repite un color RGB565 @p count veces dentro de una única transacción SPI (CS permanece bajo).
  *
  * @details Equivalente a writeFillRectPreclipped() de Arduino_GFX, pero evitando el costo de
- *          togglear CS por cada píxel: se asume que GC9A01_WriteAddrWindow() ya dejó al panel
+ *          togglear CS por cada píxel: se asume que gc9a01_WriteAddrWindow() ya dejó al panel
  *          en RAMWR con CS bajo, y se mantiene la transacción abierta durante todo el volcado.
  *          Es esta función quien libera CS al terminar.
  *
@@ -1986,5 +1986,89 @@ GC9A01_Status_t GC9A01_DrawBitmap(int16_t x, int16_t y, const uint8_t bitmap[], 
         }
     }
 
+    return status;
+}
+
+/**
+ * @brief Renderiza un carácter ASCII imprimible (32..126) en la pantalla.
+ *
+ * @details Abre una ventana del tamaño de la celda y vuelca el glifo fila a fila
+ *          dentro de una única transacción RAMWR (CS bajo), en lugar de un
+ *          GC9A01_WritePixel() por píxel. Cada fila de la fuente es un uint16_t
+ *          con el píxel izquierdo en el bit 15, de ahí el límite de 16 px de ancho.
+ *
+ * @param x Columna superior izquierda de la celda del carácter.
+ * @param y Fila superior izquierda de la celda del carácter.
+ * @param c Carácter a mostrar (fuera de 32..126 se ignora y devuelve GC9A01_OK).
+ * @param font Puntero a la definición de la fuente (lcd_fonts.h).
+ * @param foreground Color del carácter en formato RGB565.
+ * @param background Color de fondo de la celda en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_Putc(uint16_t x, uint16_t y, char c, LCD_FontDef_t* font, uint16_t foreground, uint16_t background)
+{
+    GC9A01_Status_t status;
+    uint8_t row[16U * 2U];
+    uint16_t color, b;
+    uint32_t i, j;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((font == NULL) || (font->data == NULL) ||
+        (font->FontWidth == 0U) || (font->FontWidth > 16U) || (font->FontHeight == 0U))
+    {
+        return GC9A01_INVALID_PARAM;
+    }
+
+    if (((uint8_t)c < 32U) || ((uint8_t)c > 126U))
+    {
+        return GC9A01_OK;
+    }
+
+    GC9A01_x = x;
+    GC9A01_y = y;
+    if (((uint32_t)GC9A01_x + font->FontWidth) > GC9A01_Width)
+    {
+        GC9A01_y += font->FontHeight;
+        GC9A01_x  = 0U;
+    }
+
+    /* La celda debe caber completa en pantalla tras el salto de línea: no se
+     * recorta un glifo a medias. (gc9a01_WriteAddrWindow también la rechazaría,
+     * ya que la GRAM es de 240x240 igual que el cristal.) */
+    if ((((uint32_t)GC9A01_x + font->FontWidth) > GC9A01_Width) ||
+        (((uint32_t)GC9A01_y + font->FontHeight) > GC9A01_Height))
+    {
+        return GC9A01_INVALID_PARAM;
+    }
+
+    status = gc9a01_WriteAddrWindow(GC9A01_x, GC9A01_y, font->FontWidth, font->FontHeight);
+    if (status != GC9A01_OK)
+    {
+        return status; /* WriteAddrWindow ya liberó CS */
+    }
+
+    HAL_GPIO_WritePin(GC9A01_DC_GPIO_Port, GC9A01_DC_Pin, GPIO_PIN_SET);
+    for (i = 0U; (i < font->FontHeight) && (status == GC9A01_OK); i++)
+    {
+        b = font->data[((uint32_t)((uint8_t)c - 32U) * font->FontHeight) + i];
+        for (j = 0U; j < font->FontWidth; j++)
+        {
+            color = ((b << j) & 0x8000U) ? foreground : background;
+            row[j * 2U]      = (uint8_t)(color >> 8);
+            row[j * 2U + 1U] = (uint8_t)(color & 0xFFU);
+        }
+        status = gc9a01_SPI_Send(row, (uint16_t)(font->FontWidth * 2U));
+    }
+    gc9a01_Unselect();
+
+    if (status == GC9A01_OK)
+    {
+        GC9A01_x += font->FontWidth;
+    }
     return status;
 }
