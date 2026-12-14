@@ -468,7 +468,7 @@ static GC9A01_Status_t gc9a01_DrawCircleHelper(int16_t x0, int16_t y0, int16_t r
 
 /**
  * @brief Rellena uno o más cuadrantes de un círculo mediante franjas verticales, usado por
- *        NV3007_DrawFilledRoundRect() para las cuatro esquinas (equivalente a
+ *        GC9A01_DrawFilledRoundRect() para las cuatro esquinas (equivalente a
  *        Adafruit_GFX::fillCircleHelper()).
  */
 static GC9A01_Status_t gc9a01_FillCircleHelper(int16_t x0, int16_t y0, int16_t r, uint8_t corners, int16_t delta, uint16_t color)
@@ -1113,6 +1113,123 @@ GC9A01_Status_t GC9A01_DrawFilledRoundRect(int16_t x0, int16_t y0, int16_t w, in
     status = GC9A01_WriteFilledRectangle(x0 + radius, y0, w - 2 * radius, h, color);
     status = (status == GC9A01_OK) ? gc9a01_FillCircleHelper(x0 + w - radius - 1, y0 + radius, radius, 1, h - 2 * radius - 1, color) : status;
     status = (status == GC9A01_OK) ? gc9a01_FillCircleHelper(x0 + radius, y0 + radius, radius, 2, h - 2 * radius - 1, color) : status;
+
+    return status;
+}
+
+/**
+ * @brief Dibuja un triángulo sin relleno trazando sus tres lados
+ *        (equivalente a Arduino_GFX::drawTriangle()).
+ *
+ * @param x0 Columna del vértice 0.
+ * @param y0 Fila del vértice 0.
+ * @param x1 Columna del vértice 1.
+ * @param y1 Fila del vértice 1.
+ * @param x2 Columna del vértice 2.
+ * @param y2 Fila del vértice 2.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    status = GC9A01_DrawLine(x0, y0, x1, y1, color);
+    status = (status == GC9A01_OK) ? GC9A01_DrawLine(x1, y1, x2, y2, color) : status;
+    status = (status == GC9A01_OK) ? GC9A01_DrawLine(x2, y2, x0, y0, color) : status;
+
+    return status;
+}
+
+/**
+ * @brief Dibuja un triángulo relleno mediante barrido de líneas horizontales
+ *        (equivalente a Arduino_GFX::fillTriangle()).
+ *
+ * @param x0 Columna del vértice 0.
+ * @param y0 Fila del vértice 0.
+ * @param x1 Columna del vértice 1.
+ * @param y1 Fila del vértice 1.
+ * @param x2 Columna del vértice 2.
+ * @param y2 Fila del vértice 2.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color)
+{
+    GC9A01_Status_t status = GC9A01_OK;
+    int16_t a, b, tmp;
+    /* y y los dx/dy en 32 bits: con vértices en los extremos de int16_t, x1 - x0
+     * desborda 16 bits, e y = INT16_MAX haría que y++ diera la vuelta sin terminar. */
+    int32_t y, last, yEnd;
+    int32_t dx01, dy01, dx02, dy02, dx12, dy12;
+    int32_t sa, sb;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    /* Ordenar los vértices por Y (y2 >= y1 >= y0) */
+    if (y0 > y1) { tmp = y0; y0 = y1; y1 = tmp; tmp = x0; x0 = x1; x1 = tmp; }
+    if (y1 > y2) { tmp = y2; y2 = y1; y1 = tmp; tmp = x2; x2 = x1; x1 = tmp; }
+    if (y0 > y1) { tmp = y0; y0 = y1; y1 = tmp; tmp = x0; x0 = x1; x1 = tmp; }
+
+    if (y0 == y2)
+    {
+        /* Triángulo degenerado: los tres vértices están en la misma fila */
+        a = b = x0;
+        if (x1 < a) { a = x1; } else if (x1 > b) { b = x1; }
+        if (x2 < a) { a = x2; } else if (x2 > b) { b = x2; }
+        /* DrawLine recorta antes de restar: b - a + 1 desborda int16_t con extremos muy separados */
+        return GC9A01_DrawLine(a, y0, b, y0, color);
+    }
+
+    dx01 = x1 - x0;
+    dy01 = y1 - y0;
+    dx02 = x2 - x0;
+    dy02 = y2 - y0;
+    dx12 = x2 - x1;
+    dy12 = y2 - y1;
+    sa = 0;
+    sb = 0;
+
+    /* Las filas por debajo de la pantalla no se recorren: nada de ellas es visible */
+    yEnd = (y2 < (int16_t)GC9A01_Height) ? y2 : ((int16_t)GC9A01_Height - 1);
+
+    /* Mitad superior del triángulo: segmentos 0-1 y 0-2 */
+    last = (y1 == y2) ? y1 : (y1 - 1);
+    if (last > yEnd) { last = yEnd; }
+
+    /* ponytail: recorre también las filas por encima de la pantalla (DrawLine las
+     * descarta), y sa/sb solo desbordan si |dx|·|dy| > 2^31 (vértices en los extremos
+     * de int16_t en ambos ejes); arrancar en la fila 0 si eso llega a importar. */
+    for (y = y0; (y <= last) && (status == GC9A01_OK); y++)
+    {
+        a = (int16_t)(x0 + sa / dy01);
+        b = (int16_t)(x0 + sb / dy02);
+        sa += dx01;
+        sb += dx02;
+        status = GC9A01_DrawLine(a, (int16_t)y, b, (int16_t)y, color);
+    }
+
+    /* Mitad inferior del triángulo: segmentos 1-2 y 0-2 */
+    sa = dx12 * (y - y1);
+    sb = dx02 * (y - y0);
+    for (; (y <= yEnd) && (status == GC9A01_OK); y++)
+    {
+        a = (int16_t)(x1 + sa / dy12);
+        b = (int16_t)(x0 + sb / dy02);
+        sa += dx12;
+        sb += dx02;
+        status = GC9A01_DrawLine(a, (int16_t)y, b, (int16_t)y, color);
+    }
 
     return status;
 }

@@ -474,6 +474,38 @@ GC9A01_Status_t GC9A01_DrawRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t 
  */
 GC9A01_Status_t GC9A01_DrawFilledRoundRect(int16_t x0, int16_t y0, int16_t w, int16_t h, int16_t radius, uint16_t color);
 
+/**
+ * @brief Dibuja un triángulo sin relleno trazando sus tres lados
+ *        (equivalente a Arduino_GFX::drawTriangle()).
+ *
+ * @param x0 Columna del vértice 0.
+ * @param y0 Fila del vértice 0.
+ * @param x1 Columna del vértice 1.
+ * @param y1 Fila del vértice 1.
+ * @param x2 Columna del vértice 2.
+ * @param y2 Fila del vértice 2.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color);
+
+/**
+ * @brief Dibuja un triángulo relleno mediante barrido de líneas horizontales
+ *        (equivalente a Arduino_GFX::fillTriangle()).
+ *
+ * @param x0 Columna del vértice 0.
+ * @param y0 Fila del vértice 0.
+ * @param x1 Columna del vértice 1.
+ * @param y1 Fila del vértice 1.
+ * @param x2 Columna del vértice 2.
+ * @param y2 Fila del vértice 2.
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación.
+ */
+GC9A01_Status_t GC9A01_DrawFilledTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1, int16_t x2, int16_t y2, uint16_t color);
+
 #ifdef __cplusplus
 }
 #endif
