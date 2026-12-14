@@ -270,6 +270,21 @@ uint16_t GC9A01_GetWidth(void);
 uint16_t GC9A01_GetHeight(void);
 
 /**
+ * @brief Indica si un píxel cae dentro del área visible del panel redondo.
+ *
+ * @details El panel es circular: solo se ven los píxeles con
+ *          (x - 119.5)² + (y - 119.5)² ≤ 120². Las esquinas del framebuffer 240x240
+ *          existen en la GRAM pero no se muestran. Útil para decidir dónde colocar
+ *          texto o figuras; las primitivas de dibujo siguen recortando por rectángulo.
+ *
+ * @param x Columna del píxel.
+ * @param y Fila del píxel.
+ *
+ * @return true si el píxel es visible, false si cae en una esquina oculta o fuera del panel.
+ */
+bool GC9A01_IsVisible(int16_t x, int16_t y);
+
+/**
  * @brief Inicializa el módulo GC9A01.
  *
  * Valida la configuración del SPI, hace el reset por hardware, envía la secuencia

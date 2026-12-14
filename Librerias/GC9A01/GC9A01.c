@@ -1021,6 +1021,27 @@ uint16_t GC9A01_GetWidth(void)  { return GC9A01_Width; }
 uint16_t GC9A01_GetHeight(void) { return GC9A01_Height; }
 
 /**
+ * @brief Indica si un píxel cae dentro del área visible (circular) del panel.
+ *
+ * @details (x - 119.5)² + (y - 119.5)² ≤ 120², multiplicado por 4 para quedarse en
+ *          enteros: (2x - 239)² + (2y - 239)² ≤ 240². El rechazo por rectángulo previo
+ *          acota los términos y evita desbordar int32_t. No depende de la rotación:
+ *          el círculo está centrado en un panel cuadrado.
+ */
+bool GC9A01_IsVisible(int16_t x, int16_t y)
+{
+    if ((x < 0) || (y < 0) || (x >= (int16_t)GC9A01_WIDTH) || (y >= (int16_t)GC9A01_HEIGHT))
+    {
+        return false;
+    }
+
+    int32_t dx = (2 * (int32_t)x) - ((int32_t)GC9A01_WIDTH  - 1);
+    int32_t dy = (2 * (int32_t)y) - ((int32_t)GC9A01_HEIGHT - 1);
+
+    return ((dx * dx) + (dy * dy)) <= ((int32_t)GC9A01_WIDTH * (int32_t)GC9A01_WIDTH);
+}
+
+/**
  * @brief Rota la pantalla.
  *
  * @details El panel es cuadrado (240x240) y sin offset de GRAM, así que el ancho/alto
