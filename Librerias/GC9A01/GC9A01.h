@@ -519,8 +519,11 @@ GC9A01_Status_t GC9A01_DrawFilledTriangle(int16_t x0, int16_t y0, int16_t x1, in
  *
  *          Los píxeles que caen fuera de la pantalla se descartan silenciosamente
  *          (GC9A01_WritePixelClipped()), igual que en el resto de primitivas del driver.
- *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
- *          vertical/horizontal, que además recorren el tramo con una sola transacción SPI.
+ *          Los casos degenerados (rx == 0 o ry == 0) se delegan en GC9A01_DrawFilledEllipse():
+ *          una elipse degenerada es una línea, idéntica con contorno o rellena.
+ *
+ *          El término de error se calcula en 64 bits: en 32 bits desbordaría (comportamiento
+ *          indefinido) a partir de semiejes de ~287 px, dentro del rango int16_t aceptado.
  *
  * @param x0 Columna del centro.
  * @param y0 Fila del centro.
@@ -539,17 +542,21 @@ GC9A01_Status_t GC9A01_DrawEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t r
  *          GC9A01_DrawEllipse(), pero en lugar de graficar los cuatro puntos simétricos de
  *          cada paso, rellena cada fila visitada con un tramo horizontal completo.
  *
- *          Aprovecha la simetría de la figura para trazar solo un cuadrante: en cada paso
- *          se rellenan las dos filas (ya y yb) con el mismo intervalo de columnas (xa…xb),
- *          que es exactamente la extensión horizontal de la elipse en esas filas.
+ *          Aprovecha la simetría de la figura para trazar solo un cuadrante: cada vez que el
+ *          algoritmo llega a una fila nueva se rellenan las dos filas simétricas (ya y yb) con
+ *          el intervalo de columnas (xa…xb). La primera visita a cada fila es la de tramo más
+ *          ancho (xa solo crece), que es exactamente la extensión horizontal de la elipse en esa
+ *          fila; los pasos posteriores que solo avanzan en x no vuelven a escribirla.
  *
  *          Cada fila se escribe con una única transacción SPI (ventana + ráfaga de datos),
- *          por lo que el coste es de ~2 × ry transacciones, muy por debajo del de pintar
+ *          por lo que el coste es de 2 × ry + 1 transacciones, muy por debajo del de pintar
  *          píxel a píxel. Las filas visitadas son contiguas: el algoritmo avanza como
  *          máximo un paso por fila, así que no queda ninguna sin rellenar.
  *
- *          Los casos degenerados (rx == 0 o ry == 0) se delegan en las líneas rápida
- *          vertical/horizontal.
+ *          Los casos degenerados (rx == 0 o ry == 0) se recortan en 32 bits y se delegan en
+ *          las líneas rápidas vertical/horizontal.
+ *
+ *          El término de error se calcula en 64 bits (ver GC9A01_DrawEllipse()).
  *
  * @param x0 Columna del centro.
  * @param y0 Fila del centro.
