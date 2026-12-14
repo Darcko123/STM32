@@ -2072,3 +2072,69 @@ GC9A01_Status_t GC9A01_Putc(uint16_t x, uint16_t y, char c, LCD_FontDef_t* font,
     }
     return status;
 }
+
+/**
+ * @brief Renderiza una cadena terminada en nulo en la pantalla.
+ *
+ * @details '\n' baja una línea (FontHeight + 1 px) y vuelve a la columna @p x;
+ *          "\n\r" vuelve a la columna 0. Un '\r' suelto se ignora. El salto de
+ *          línea automático al llegar al borde lo hace GC9A01_Putc().
+ *
+ * @param x Columna superior izquierda del primer carácter.
+ * @param y Fila superior izquierda del primer carácter.
+ * @param str Cadena terminada en nulo.
+ * @param font Puntero a la definición de la fuente (lcd_fonts.h).
+ * @param foreground Color del texto en formato RGB565.
+ * @param background Color de fondo de las celdas en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (se detiene en el primer carácter que falle).
+ */
+GC9A01_Status_t GC9A01_Puts(uint16_t x, uint16_t y, const char* str, LCD_FontDef_t* font, uint16_t foreground, uint16_t background)
+{
+    GC9A01_Status_t status;
+
+    if (!GC9A01_Initialized)
+    {
+        return GC9A01_NOT_INITIALIZED;
+    }
+
+    if ((str == NULL) || (font == NULL))
+    {
+        return GC9A01_INVALID_PARAM;
+    }
+
+    GC9A01_x = x;
+    GC9A01_y = y;
+
+    while (*str != '\0')
+    {
+        if (*str == '\n')
+        {
+            GC9A01_y += font->FontHeight + 1U;
+            if (*(str + 1) == '\r')
+            {
+                GC9A01_x = 0U;
+                str++;
+            }
+            else
+            {
+                GC9A01_x = x;
+            }
+            str++;
+            continue;
+        }
+        else if (*str == '\r')
+        {
+            str++;
+            continue;
+        }
+
+        status = GC9A01_Putc(GC9A01_x, GC9A01_y, *str++, font, foreground, background);
+        if (status != GC9A01_OK)
+        {
+            return status;
+        }
+    }
+
+    return GC9A01_OK;
+}
