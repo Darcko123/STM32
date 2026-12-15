@@ -25,6 +25,7 @@ Este repositorio está dividido en cuatro secciones principales:
 | [CME6005](./Librerias/CME6005/) | v2.0.0 | Receptor de señal horaria WWVB / 60 kHz |
 | [DHT11](./Librerias/DHT11/) | v2.0.0 | Sensor de temperatura y humedad |
 | [DS3231 (RTC_Module)](./Librerias/DS3231\(RTC_Module\)/) | v2.1.1 | Módulo de reloj de tiempo real (RTC) |
+| [GC9A01](./Librerias/GC9A01/) | v1.0.0 | Pantalla TFT LCD redonda GC9A01 de 240x240 (SPI) |
 | [HC05](./Librerias/HC05/) | v2.0.0 | Módulo Bluetooth (UART) |
 | [ILI9341](./Librerias/ILI9341/) | v2.0.1 | Pantalla TFT LCD ILI9341 para STM32 en general |
 | [ILI9341_Disc1](./Librerias/ILI9341_Disc1/) | v2.0.0 | Pantalla TFT LCD ILI9341 para STM32F429-Discovery |
@@ -69,6 +70,7 @@ STM32/
 │   ├── CME6005/             # Receptor de señal horaria WWVB/60 kHz
 │   ├── DHT11/               # Sensor de temperatura y humedad
 │   ├── DS3231(RTC_Module)/  # Módulo de reloj de tiempo real
+│   ├── GC9A01/              # Pantalla TFT LCD redonda GC9A01 de 240x240 por SPI
 │   ├── HC05/                # Módulo bluetooth
 │   ├── ILI9341_Disc1/       # Pantalla TFT LCD para STM32F429-Discovery
 │   ├── LIS3DH/              # Acelerómetro de 3 ejes
