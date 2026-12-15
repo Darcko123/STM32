@@ -695,7 +695,7 @@ GC9A01_Status_t GC9A01_Puts(uint16_t x, uint16_t y, const char* str, LCD_FontDef
  * @param[out] width  Ancho total en píxeles.
  * @param[out] height Alto total en píxeles.
  */
-void GC9A01_GetStringSize(char* str, LCD_FontDef_t* font, uint16_t* width, uint16_t* height);
+void GC9A01_GetStringSize(const char* str, LCD_FontDef_t* font, uint16_t* width, uint16_t* height);
 
 #ifdef __cplusplus
 }
