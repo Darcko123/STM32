@@ -1,11 +1,14 @@
 /**
  * @file GC9A01.h
  *
- * @brief GC9A01 de referencia con las convenciones de las librerías STM32.
+ * @brief Driver del controlador LCD GC9A01 (panel redondo 240x240) sobre interfaz SPI.
+ *
+ * @details Traducción a STM32 HAL de la librería Arduino_GC9A01 (Arduino_GFX),
+ *          usando un pin DC dedicado para distinguir comando/dato en el bus SPI.
  *
  * @author Daniel Ruiz
- * @date Diciembre 11, 2026
- * @version 0.1.0
+ * @date Diciembre 14, 2026
+ * @version 1.0.0
  */
 
 #ifndef GC9A01_H
@@ -582,6 +585,36 @@ GC9A01_Status_t GC9A01_DrawEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t r
  * @return GC9A01_Status_t Estado de la operación.
  */
 GC9A01_Status_t GC9A01_DrawFilledEllipse(int16_t x0, int16_t y0, int16_t rx, int16_t ry, uint16_t color);
+
+/**
+ * @brief Dibuja el contorno de un círculo (equivalente a Arduino_GFX::drawCircle()).
+ *
+ * @details Caso particular de GC9A01_DrawEllipse() con rx == ry == @p r: hereda su
+ *          recorte, su validación y su aritmética en 64 bits. Con r == 0 dibuja un píxel.
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param r Radio en píxeles (no negativo).
+ * @param color Color en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_INVALID_PARAM si r < 0).
+ */
+GC9A01_Status_t GC9A01_DrawCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color);
+
+/**
+ * @brief Dibuja un círculo relleno (equivalente a Arduino_GFX::fillCircle()).
+ *
+ * @details Caso particular de GC9A01_DrawFilledEllipse() con rx == ry == @p r: una
+ *          transacción SPI por fila (2 × r + 1 en total).
+ *
+ * @param x0 Columna del centro.
+ * @param y0 Fila del centro.
+ * @param r Radio en píxeles (no negativo).
+ * @param color Color de relleno en formato RGB565.
+ *
+ * @return GC9A01_Status_t Estado de la operación (GC9A01_INVALID_PARAM si r < 0).
+ */
+GC9A01_Status_t GC9A01_DrawFilledCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color);
 
 /**
  * @brief Dibuja el contorno de un arco (sector de anillo) entre dos ángulos.

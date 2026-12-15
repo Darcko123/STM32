@@ -7,8 +7,8 @@
  *          usando un pin DC dedicado para distinguir comando/dato en el bus SPI.
  *
  * @author Daniel Ruiz
- * @date Noviembre 16, 2026
- * @version 0.1.0
+ * @date Diciembre 14, 2026
+ * @version 1.0.0
  */
 
 #include "GC9A01.h"
@@ -1839,6 +1839,22 @@ GC9A01_Status_t GC9A01_DrawFilledEllipse(int16_t x0, int16_t y0, int16_t rx, int
     }
 
     return GC9A01_OK;
+}
+
+/**
+ * @brief Dibuja el contorno de un círculo (caso rx == ry de GC9A01_DrawEllipse()).
+ */
+GC9A01_Status_t GC9A01_DrawCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
+{
+    return GC9A01_DrawEllipse(x0, y0, r, r, color);
+}
+
+/**
+ * @brief Dibuja un círculo relleno (caso rx == ry de GC9A01_DrawFilledEllipse()).
+ */
+GC9A01_Status_t GC9A01_DrawFilledCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
+{
+    return GC9A01_DrawFilledEllipse(x0, y0, r, r, color);
 }
 
 /**
