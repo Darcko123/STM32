@@ -109,6 +109,7 @@ STM32/
 │   │   ├── ADC_DMA/
 │   │   └── ADC_DMA_Multichannel/
 │   ├── ButtonToggleLed/
+│   ├── EXTI/
 │   ├── HelloWorld/
 │   ├── MatrixKeypad/
 │   ├── ServomotorPotentiometer/
