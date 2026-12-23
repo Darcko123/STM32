@@ -110,6 +110,14 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /* Tras un error se descarta lo pendiente, incluida la línea a medias */
+    if (rx_reiniciado)
+    {
+      rx_reiniciado = 0;
+      rx_tail = rx_head;
+      len = 0;
+    }
+
     /* Consume todo lo que haya llegado, sin esperar */
     while (RX_GetByte(&c))
     {
@@ -299,13 +307,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
  */
 static int RX_GetByte(uint8_t *c)
 {
-  if (rx_reiniciado)                       /* Tras un error se descarta lo pendiente */
-  {
-    rx_reiniciado = 0;
-    rx_tail = rx_head;
-    return 0;
-  }
-  if (rx_tail == rx_head)
+  if (rx_reiniciado || rx_tail == rx_head) /* Tras un error, el while(1) descarta lo pendiente */
   {
     return 0;
   }

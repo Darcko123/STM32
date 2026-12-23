@@ -234,7 +234,8 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 }
 
 /**
- * @brief Un overrun (ORE) u otro error cancela la recepción en el F4: hay que reiniciarla.
+ * @brief Un overrun (ORE) cancela la recepción por IT en el F4: hay que reiniciarla.
+ *        Con otros errores (ruido, framing) la recepción sigue activa y esta llamada sólo regresa HAL_BUSY.
  */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {

@@ -269,7 +269,7 @@ void Example_BasicText(void)
  */
 void Example_SendNumber_U8(uint8_t number)
 {
-    sprintf(buffer, "Numero uint8_t: %d\r\n", number);
+    snprintf(buffer, sizeof(buffer), "Numero uint8_t: %d\r\n", number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 }
 
@@ -278,7 +278,7 @@ void Example_SendNumber_U8(uint8_t number)
  */
 void Example_SendNumber_Int(int number)
 {
-    sprintf(buffer, "Numero int: %d\r\n", number);
+    snprintf(buffer, sizeof(buffer), "Numero int: %d\r\n", number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 }
 
@@ -287,16 +287,16 @@ void Example_SendNumber_Int(int number)
  */
 void Example_Colors(int number)
 {
-    sprintf(buffer, ANSI_COLOR_RED   "Rojo:   %d\r\n" ANSI_COLOR_RESET, number);
+    snprintf(buffer, sizeof(buffer), ANSI_COLOR_RED   "Rojo:   %d\r\n" ANSI_COLOR_RESET, number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 
-    sprintf(buffer, ANSI_COLOR_GREEN "Verde:  %d\r\n" ANSI_COLOR_RESET, number);
+    snprintf(buffer, sizeof(buffer), ANSI_COLOR_GREEN "Verde:  %d\r\n" ANSI_COLOR_RESET, number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 
-    sprintf(buffer, ANSI_COLOR_YELLOW"Amarillo: %d\r\n" ANSI_COLOR_RESET, number);
+    snprintf(buffer, sizeof(buffer), ANSI_COLOR_YELLOW"Amarillo: %d\r\n" ANSI_COLOR_RESET, number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 
-    sprintf(buffer, ANSI_COLOR_BLUE  "Azul:   %d\r\n" ANSI_COLOR_RESET, number);
+    snprintf(buffer, sizeof(buffer), ANSI_COLOR_BLUE  "Azul:   %d\r\n" ANSI_COLOR_RESET, number);
     HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
 }
 /* USER CODE END 4 */
