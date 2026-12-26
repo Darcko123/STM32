@@ -107,29 +107,18 @@ while (1)
   // Transmitir solo si se detectó una tecla válida (retorno distinto de cero)
   if(keyPressed != 0)
   {
-      // Borrar la línea actual y mostrar la nueva tecla
-      HAL_UART_Transmit(&huart1, clearLine, strlen((char*)clearLine), 1000);
-
-      // Mostrar el prompt con la tecla presionada
-      sprintf(buffer, "KEY = %c", keyPressed);
-
-      // Limpiar la pantalla del terminal usando la secuencia de escape ANSI
+      // Borrar la línea actual y mostrar el prompt con la tecla presionada
+      snprintf(buffer, sizeof(buffer), PROMPT "%c", keyPressed);
       HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 1000);
-  }else
-  {
-      // Cuando no hay tecla, mantener solo el prompt visible
-      // Esto se hace automáticamente ya que no borramos la pantalla completa
-      // Solo actualizamos si es necesario mantener consistencia
-      static uint32_t lastNoKeyTime = 0;
-      uint32_t currentTime = HAL_GetTick();
 
-      // Actualizar el prompt vacío periódicamente (cada 2 segundos) para mantenerlo visible
-      if ((currentTime - lastNoKeyTime) > 2000)
-      {
-          HAL_UART_Transmit(&huart1, homeCursor, strlen((char*)homeCursor), 1000);
-          HAL_UART_Transmit(&huart1, showPrompt, strlen((char*)showPrompt), 1000);
-          lastNoKeyTime = currentTime;
-      }
+      lastShownTime = HAL_GetTick();
+      keyShown = 1;
+  }
+  else if(keyShown && (HAL_GetTick() - lastShownTime) > KEY_DISPLAY_TIME)
+  {
+      // Borrar la tecla mostrada y dejar solo el prompt (una única vez)
+      HAL_UART_Transmit(&huart1, (uint8_t*)PROMPT, strlen(PROMPT), 1000);
+      keyShown = 0;
   }
 
   // Pequeña pausa para evitar uso excesivo de CPU
@@ -163,6 +152,10 @@ char keyMap[4][4] =
 #define DEBOUNCE_TIME       50      // Tiempo mínimo entre lecturas de teclas
 #define KEY_REPEAT_TIME     200     // Tiempo antes de permitir la repetición de la misma tecla
 #define KEY_RELEASE_TIME    500     // Tiempo de espera antes de borrar la última tecla
+#define KEY_DISPLAY_TIME    2000    // Tiempo que la tecla permanece visible en la terminal
+
+// Limpia la línea actual de la terminal y escribe el prompt (CLEAR_LINE viene de ANSII_Codes.h)
+#define PROMPT              "\r" CLEAR_LINE "KEY = "
 ```
 
 ### Lógica de prevención de repetición
