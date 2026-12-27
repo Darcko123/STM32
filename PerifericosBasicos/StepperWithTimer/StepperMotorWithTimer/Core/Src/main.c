@@ -31,7 +31,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define STEPS_PER_REV 4096  /**< Número de pasos por revolución del motor paso a paso */
+#define STEPS_PER_REV 4096  /**< Medios pasos (half-step) por revolución del 28BYJ-48 */
 #define CLOCKWISE 0
 #define COUNTER_CLOCKWISE 1
 /* USER CODE END PD */
@@ -59,7 +59,7 @@ static void MX_TIM1_Init(void);
  * El Timer debe estar previamente iniciado con una configuración de:
  * - Frecuencia de reloj: 72 MHz
  * - Prescaler: 71 (es decir, 72-1)
- * - Periodo: 65534 (es decir, 0xFFFF-1)
+ * - Periodo: 65535 (es decir, 0xFFFF)
  *
  * Cada incremento del contador representa 1 microsegundo.
  *
@@ -68,8 +68,11 @@ static void MX_TIM1_Init(void);
 void delay(uint16_t us);
 
 /**
- * @brief Configura el tiempo de retardo entre pasos en función de las RPM deseadas.
- * @param rpm Revoluciones por minuto deseadas.
+ * @brief Espera el tiempo entre medios pasos correspondiente a las RPM deseadas.
+ *
+ * Calculado para half-step. En full-step (2048 pasos/rev) debe llamarse dos veces por paso.
+ *
+ * @param rpm Revoluciones por minuto deseadas (mínimo 1; valores menores se tratan como 1).
  */
 void stepper_set_rpm(int rpm);
 
@@ -108,7 +111,7 @@ void stepper_step_angle(float angle, int direction, int rpm);
 /**
  * @brief Resetea los pines del motor paso a paso a su estado inicial.
  */
-void reset_stepper_pins();
+void reset_stepper_pins(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -157,9 +160,9 @@ int main(void)
   {
 
 	  // 1. Prueba media vuelta (180 grados) en sentido horario
-	  for(int i = 0; i < 512; i++) // 4096 medios pasos para 180 grados
+	  for(int i = 0; i < 256; i++) // 256 secuencias x 8 = 2048 medios pasos para 180 grados
 	  {
-	      for(int j = 0; j < 8; j++) // Se itera de 0 a 7 (8 pasos)
+	      for(int j = 7; j >= 0; j--) // Se itera de 7 a 0 (8 pasos)
 	      {
 	          stepper_half_drive(j);
 	          stepper_set_rpm(13);
@@ -170,10 +173,10 @@ int main(void)
 
 
 
-	  // 2. Prueba media vuelta en sentido antihorario (4 pasos)
-	  for(int i = 0; i < 512; i++) // 4096 medios pasos para 180 grados
+	  // 2. Prueba media vuelta (180 grados) en sentido antihorario
+	  for(int i = 0; i < 256; i++) // 256 secuencias x 8 = 2048 medios pasos para 180 grados
 	  {
-		  for(int j = 7; j >= 0; j--)
+		  for(int j = 0; j < 8; j++) // Se itera de 0 a 7 (8 pasos)
 		  {
 			  stepper_half_drive(j);
 			  stepper_set_rpm(13);
@@ -268,7 +271,7 @@ static void MX_TIM1_Init(void)
   htim1.Instance = TIM1;
   htim1.Init.Prescaler = 72-1;
   htim1.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim1.Init.Period = 0xffff-1;
+  htim1.Init.Period = 0xffff;
   htim1.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim1.Init.RepetitionCounter = 0;
   htim1.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
@@ -342,7 +345,7 @@ static void MX_GPIO_Init(void)
  * El Timer debe estar previamente iniciado con una configuración de:
  * - Frecuencia de reloj: 72 MHz
  * - Prescaler: 71 (es decir, 72-1)
- * - Periodo: 65534 (es decir, 0xFFFF-1)
+ * - Periodo: 65535 (es decir, 0xFFFF)
  *
  * Cada incremento del contador representa 1 microsegundo.
  *
@@ -355,11 +358,15 @@ void delay(uint16_t us)
 }
 
 /**
- * @brief Configura el tiempo de retardo entre pasos en función de las RPM deseadas.
- * @param rpm Revoluciones por minuto deseadas.
+ * @brief Espera el tiempo entre medios pasos correspondiente a las RPM deseadas.
+ *
+ * Calculado para half-step. En full-step (2048 pasos/rev) debe llamarse dos veces por paso.
+ *
+ * @param rpm Revoluciones por minuto deseadas (mínimo 1; valores menores se tratan como 1).
  */
 void stepper_set_rpm (int rpm)
 {
+	if (rpm < 1) rpm = 1; // Evita división por cero y desbordamiento de uint16_t
 	delay(60000000/STEPS_PER_REV/rpm);
 }
 
@@ -484,36 +491,23 @@ void stepper_full_drive(int step)
  * @param direction Dirección del giro (0 = horario, 1 = antihorario).
  * @param rpm Revoluciones por minuto deseadas.
  */
-void stepper_step_angle (float angle, int direction, int rpm) //direction-> 0 for CK, 1 for CCK
+void stepper_step_angle (float angle, int direction, int rpm)
 {
-	float anglepersequence = 360.0 / 512.0;
-	int numberofsequences = (int) (angle/anglepersequence);
+	static int phase = 0; // Se conserva entre llamadas para no perder pasos si no se completa una secuencia
+	int steps = (int)(angle * STEPS_PER_REV / 360.0f + 0.5f); // Redondeo al medio paso más cercano
 
-	for (int seq=0; seq<numberofsequences; seq++)
+	for (int i = 0; i < steps; i++)
 	{
-		if (direction == 0)  // for clockwise
-		{
-			for (int step=7; step>=0; step--)
-			{
-				stepper_half_drive(step);
-				stepper_set_rpm(rpm);
-			}
-		}
-		else if (direction == 1)  // for anti-clockwise
-		{
-			for (int step=0; step<=7; step++)
-			{
-				stepper_half_drive(step);
-				stepper_set_rpm(rpm);
-			}
-		}
+		phase = (phase + (direction == CLOCKWISE ? 7 : 1)) % 8; // +7 equivale a -1 (módulo 8)
+		stepper_half_drive(phase);
+		stepper_set_rpm(rpm);
 	}
 }
 
 /**
  * @brief Resetea los pines del motor paso a paso a su estado inicial.
  */
-void reset_stepper_pins()
+void reset_stepper_pins(void)
 {
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_1|GPIO_PIN_2|GPIO_PIN_3|GPIO_PIN_4, GPIO_PIN_RESET);
 }

@@ -9,7 +9,7 @@ Este proyecto implementa el control preciso de un motor paso a paso (28BYJ-48) u
 ## Características Principales
 - ✅ Control en modos full-step y half-step
 - ✅ Velocidad configurable mediante Timer hardware
-- ✅ Movimiento por ángulos exactos
+- ✅ Movimiento por ángulos, con resolución de medio paso (≈0.088°)
 - ✅ Compatible con motores 28BYJ-48 con driver ULN2003
 - ✅ Implementación eficiente usando HAL de STM32CubeIDE
 
@@ -32,10 +32,10 @@ GND        ->    GND
 
 ## Modo de operación
 
-Un motor a pasos típico como lo es el 28BYJ-48 con el circuito integrado ULN200 cuenta con diferentes modos de uso con diferentes objetivos, los cuales son:
+Un motor a pasos típico como lo es el 28BYJ-48 con el circuito integrado ULN2003 cuenta con diferentes modos de uso con diferentes objetivos, los cuales son:
 
 ### - Full Drive
-En este modo se activan 2 electroimanes del estator al mismo tiempo, lo que provoca una activación de de 2 fases simultaneamente, por lo tanto, genera un **mayor torque**. El motor tarda 2048 pasos en completar una revolución, lo que significa 2048/4 pasos es igual a 512 secuencias. La tabla de activación es la siguiente:
+En este modo se activan 2 electroimanes del estator al mismo tiempo, lo que provoca una activación de 2 fases simultáneamente, por lo tanto, genera un **mayor torque**. El motor tarda 2048 pasos en completar una revolución, lo que significa 2048/4 pasos es igual a 512 secuencias. La tabla de activación es la siguiente:
 
 | `Step` | `A` | `B` | `C` | `D` |
 | --- | --- | --- | --- | --- |
@@ -60,9 +60,9 @@ En este modo se activan 1 y 2 fases alternativamente. De esta manera se aumenta 
 
 ## Configuración de Timer
 
-Para generar un retardo preciso en microsegundos, se utiliza uno de los Timers generales del STM32F103 (por ejemplo, TIM1 o TIM2) en modo de **contador ascendente continuo**, configurando adecuadamente su prescaler y auto-reload register (ARR).
+Para generar un retardo preciso en microsegundos, se utiliza uno de los Timers del STM32F103 (en este proyecto, TIM1) en modo de **contador ascendente continuo**, configurando adecuadamente su prescaler y auto-reload register (ARR).
 
-La frecuencia del reloj del bus APB1 en el STM32F103 es de 72 MHz, y es la frecuencia base para muchos timers. El timer cuenta desde 0 hasta el valor en el ARR, incrementándose con cada "tick" del reloj del timer, cuya duración depende del prescaler:
+TIM1 está conectado al bus APB2, que en este proyecto funciona a 72 MHz, por lo que esa es la frecuencia base del timer. (El bus APB1 funciona a 36 MHz, pero sus timers, como TIM2, también reciben 72 MHz porque su reloj se duplica cuando el prescaler del bus es distinto de 1). El timer cuenta desde 0 hasta el valor en el ARR, incrementándose con cada "tick" del reloj del timer, cuya duración depende del prescaler:
 
 $\ T_{tick} = \frac{1}{F_{clk}} * (Prescaler + 1) \$
 
@@ -97,7 +97,7 @@ void delay (uint16_t us)
 ```
 
 > [!NOTE]
-> NOTA: El Timer debe estar inicializado y en ejecución antes de usar delay_us(). Por ejemplo:
+> NOTA: El Timer debe estar inicializado y en ejecución antes de usar delay(). Por ejemplo:
 >```C
 > HAL_TIM_Base_Start(&htim1);
 >```
@@ -109,9 +109,12 @@ void delay (uint16_t us)
 ``` C
 void stepper_set_rpm(int rpm)
 {
-    delay(60000000/(stepsperrev*rpm));
+    if (rpm < 1) rpm = 1; // Evita división por cero y desbordamiento de uint16_t
+    delay(60000000/STEPS_PER_REV/rpm);
 }
 ```
+
+`STEPS_PER_REV` vale 4096, es decir, el retardo está calculado para half-step. En full-step (2048 pasos por revolución) se debe llamar a `stepper_set_rpm()` dos veces por paso; de lo contrario, el motor intentará girar al doble de la velocidad indicada.
 
 ## Funciones principales
 ``` C
