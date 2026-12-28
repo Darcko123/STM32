@@ -111,9 +111,10 @@ STM32/
 │   ├── ButtonToggleLed/
 │   ├── EXTI/
 │   ├── HelloWorld/
+│   ├── I2C/
 │   ├── MatrixKeypad/
+│   ├── PWM/
 │   ├── ServomotorPotentiometer/
-│   ├── ServomotorWithPWM/
 │   ├── StepperWithTimer/
 │   ├── TimerInterrupt/
 │   ├── UART/

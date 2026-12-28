@@ -42,7 +42,7 @@ El Timer es usado para generar la señal PWM al servomotor. La configuración ut
 
 Esta configuración permite generar un PWM con un periodo de 20 ms (50 Hz), adecuado para controlar servomotores de hobby.
 > [!NOTE]
-> Para más detalles sobre la configuración del Timer, consulta este repositorio complementario:🔗 [ServomotorWithPWM](https://github.com/Darcko123/STM32/tree/main/PerifericosBasicos/ServomotorWithPWM)
+> Para más detalles sobre la configuración del Timer, consulta este repositorio complementario:🔗 [PWM](/PerifericosBasicos/PWM/README.md)
 
 
 ### Configuración del ADC
