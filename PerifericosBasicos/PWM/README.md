@@ -341,10 +341,13 @@ void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle);
 /* USER CODE BEGIN 4 */
 void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle)
 {
-    // 1. Calcular la duración del pulso en función del ángulo
+    // 1. Limitar el ángulo: un pulso fuera de rango fuerza el servo contra su tope
+    if (angle > 180) angle = 180;
+
+    // 2. Calcular el ancho del pulso, en cuentas del Timer (2 µs por cuenta)
     uint16_t pulse = (uint16_t)(5.56 * angle + 250);
 
-    // 2. Establecer la comparación del Timer en el canal especificado
+    // 3. Establecer la comparación del Timer en el canal especificado
     __HAL_TIM_SET_COMPARE(htim, channel, pulse);
 }
 /* USER CODE END 4 */
@@ -355,12 +358,7 @@ void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle)
 - **`set_servo_angle()`** aplica la fórmula del [apartado c](#c-ángulo-del-servomotor). El resultado se mide en cuentas de 2 µs, no en microsegundos.
 - **`__HAL_TIM_SET_COMPARE()`** escribe el `CCR` del canal. El pulso nuevo empieza en el siguiente periodo, como máximo 20 ms después.
 - **La función no espera a que el servo llegue.** Solo cambia el pulso; el servo tarda unas décimas de segundo en moverse. De eso se encarga `HAL_Delay(1000)`.
-
->[!Warning]
->La función **no limita el ángulo**. Un valor de 255 genera un pulso de 3,3 ms, que empuja el servo contra su tope mecánico, donde se calienta y puede dañarse. Si el ángulo viene de un sensor o del usuario, añade esta línea al principio de la función:
->```C
->if (angle > 180) angle = 180;
->```
+- **Un ángulo mayor de 180 se limita.** Sin ese límite, un valor de 255 generaría un pulso de 3,3 ms, que empuja el servo contra su tope mecánico, donde se calienta y puede dañarse.
 
 ## Calibrar el servo
 Los extremos de 0,5 y 2,5 ms son habituales, pero **no todos los servos los alcanzan**. Algunos llegan a su tope antes.
