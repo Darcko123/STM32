@@ -19,19 +19,23 @@
 - [Cálculo de los Parámetros](#cálculo-de-los-parámetros)
   - [a) Frecuencia](#a-frecuencia)
   - [b) Resolución](#b-resolución)
-  - [c) Ángulo del servomotor](#c-ángulo-del-servomotor)
+  - [c) Ciclo de trabajo del LED](#c-ciclo-de-trabajo-del-led)
+  - [d) Ángulo del servomotor](#d-ángulo-del-servomotor)
 - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide)
   - [1. Crear el Proyecto](#1-crear-el-proyecto)
   - [2. Configurar el PWM](#2-configurar-el-pwm)
   - [3. Generar el Código](#3-generar-el-código)
   - [4. Conexiones Físicas](#4-conexiones-físicas)
-- [Ejemplo: Control de Servomotores](#ejemplo-control-de-servomotores)
+- [Ejemplo 1: Brillo de un LED](#ejemplo-1-brillo-de-un-led)
+  - [Código de `PWM_LED`](#código-de-pwm_led)
+  - [Explicación de `PWM_LED`](#explicación-de-pwm_led)
+- [Ejemplo 2: Control de Servomotores](#ejemplo-2-control-de-servomotores)
   - [Código de `PWM_Servo`](#código-de-pwm_servo)
   - [Explicación de `PWM_Servo`](#explicación-de-pwm_servo)
   - [Calibrar el servo](#calibrar-el-servo)
 - [Cargar el Programa en la Placa](#cargar-el-programa-en-la-placa)
 - [¿Por qué funciona así?](#por-qué-funciona-así)
-- [Adaptar el Ejemplo a Otro STM32](#adaptar-el-ejemplo-a-otro-stm32)
+- [Adaptar los Ejemplos a Otro STM32](#adaptar-los-ejemplos-a-otro-stm32)
 - [Resultado Esperado](#resultado-esperado)
   - [Verificación con osciloscopio](#verificación-con-osciloscopio)
   - [Si algo falla](#si-algo-falla)
@@ -43,26 +47,29 @@
 ## Introducción
 Este tutorial genera señales **PWM** (*Pulse Width Modulation*) con un timer de la placa **STM32F411CEU6 (Black Pill)**. El timer cambia el pin por hardware: una vez arrancado, la señal sigue saliendo sin que la CPU intervenga.
 
-El ejemplo, `PWM_Servo`, controla **dos servomotores** con un PWM a 50 Hz. Los mueve a 0°, 90° y 180° en sentidos opuestos, con un solo timer.
+Incluye dos ejemplos:
+- **Brillo de un LED** (`PWM_LED`): PWM a 1 kHz. El LED se enciende y se apaga de forma gradual.
+- **Control de dos servomotores** (`PWM_Servo`): PWM a 50 Hz. Se mueven a 0°, 90° y 180° en sentidos opuestos, con un solo timer.
 
 >[!Tip]
 >Este tutorial parte del [TimerInterrupt](/PerifericosBasicos/TimerInterrupt/README.md), donde se explican el reloj de los timers, el `Prescaler` y el `Counter Period`. Si no lo has hecho, empieza por ahí: aquí solo se aplican las fórmulas.
 
 ## Características Principales
 - ✅ Configuración de un timer en modo `PWM Generation` con STM32CubeIDE.
-- ✅ Cálculo de la frecuencia, la resolución y el ancho del pulso.
+- ✅ Cálculo de la frecuencia, la resolución y el ciclo de trabajo.
+- ✅ Función `set_duty_cycle()`, que cambia el ciclo de trabajo en porcentaje, de 0 a 100.
 - ✅ Dos canales independientes con un solo timer (`TIM2`).
 - ✅ Función `set_servo_angle()`, que convierte un ángulo en un ancho de pulso.
 - ✅ Cambio del pulso sincronizado con el periodo, sin pulsos defectuosos.
-- ✅ Señal comprobada con osciloscopio.
-- ✅ Valores para adaptarlo al STM32F103.
+- ✅ Señal de los servos comprobada con osciloscopio.
+- ✅ Valores para adaptar los ejemplos al STM32F103.
 
 ## Componentes Requeridos
 - [STM32CubeIDE](https://www.st.com/en/development-tools/stm32cubeide.html).
 - Placa STM32F411CEU6 (Black Pill) o compatible.
 - ST-Link V2 (programador/depurador).
-- 1 o 2 servomotores de 50 Hz (SG90, MG90S…).
-- Una **fuente de 5 V** para los servos (1 A o más).
+- Para `PWM_LED`: 1 LED y 1 resistencia de 330 Ω.
+- Para `PWM_Servo`: 1 o 2 servomotores de 50 Hz (SG90, MG90S…) y una **fuente de 5 V** para ellos (1 A o más).
 - Protoboard y cables.
 - Opcional: osciloscopio o analizador lógico para medir la señal.
 
@@ -78,19 +85,19 @@ Una señal PWM repite siempre el mismo periodo y solo cambia el tiempo que pasa 
           ┌───────────────┐    ┌───────────────┐
    75 %   │               │    │               │
         ──┘               └────┘               └────
-          |<------- T ------->|
+          |<------- T -------->|
 ```
 
 - **Frecuencia** ($f_{PWM} = 1/T$): cuántas veces por segundo se repite el periodo.
 - **Ciclo de trabajo** (*duty cycle*, $D$): porcentaje del periodo que la señal pasa en alto.
 
-Según lo que controles, importa una cosa u otra:
+Los dos ejemplos usan el PWM de forma distinta:
 
-| | LED o motor de corriente continua | Servomotor |
+| | LED | Servomotor |
 |---|---|---|
 | Qué importa | El **porcentaje** en alto | La **duración** del pulso |
-| Frecuencia | Flexible: desde cientos de Hz hasta decenas de kHz | 50 Hz (un pulso cada 20 ms) |
-| Efecto | Más ciclo de trabajo, más brillo o velocidad | Cada ancho de pulso corresponde a un ángulo |
+| Frecuencia | Cualquiera que el ojo no note (aquí, 1 kHz) | 50 Hz (un pulso cada 20 ms) |
+| Efecto | Más ciclo de trabajo, más brillo | Cada ancho de pulso corresponde a un ángulo |
 
 ## Cómo genera el PWM un timer
 El timer cuenta de 0 a **`ARR`** (*Auto-Reload Register*) y vuelve a empezar. Un segundo registro, **`CCR`** (*Capture/Compare Register*), marca cuándo baja la señal:
@@ -121,10 +128,15 @@ Todos los timers del STM32F411 pueden generar PWM. Cambian el número de canales
 | `TIM9` | 2 | 16 bits | APB2 | |
 | `TIM10`, `TIM11` | 1 | 16 bits | APB2 | |
 
-Este tutorial usa **`TIM2`**, con el canal 1 en `PA0` y el canal 2 en `PA1`.
+Los dos ejemplos usan **`TIM2`**:
+
+| Ejemplo | Canal 1 (`PA0`) | Canal 2 (`PA1`) |
+|---|---|---|
+| `PWM_LED` | — | LED |
+| `PWM_Servo` | Servo 1 | Servo 2 |
 
 >[!Warning]
->En la Black Pill, `PA0` también es el botón **KEY**, que lo conecta a GND. **No lo pulses con el programa en marcha**: pondría en cortocircuito la salida del servo 1.
+>En la Black Pill, `PA0` también es el botón **KEY**, que lo conecta a GND. **No lo pulses con el programa en marcha**: pondría en cortocircuito la salida del servo 1. `PWM_LED` usa solo `PA1` para evitar este problema.
 
 >[!Note]
 >El LED integrado (`PC13`) no está conectado a ningún canal de timer. Para variar su brillo por hardware necesitas un LED externo en un pin con salida PWM.
@@ -140,10 +152,10 @@ Con el contador ascendente, los dos modos producen señales opuestas:
 En `PWM mode 1`, los extremos no dan problemas: con `CCR` = 0 la señal siempre está en bajo, y con `CCR` mayor que `ARR`, siempre en alto.
 
 >[!Warning]
->`CH Polarity` en `Low` también invierte la señal. En un servo, cualquiera de los dos cambios convierte un pulso de 1 ms en uno de 19 ms.
+>`CH Polarity` en `Low` también invierte la señal. Con cualquiera de los dos cambios, el brillo del LED queda al revés y un pulso de servo de 1 ms se convierte en uno de 19 ms.
 
 ## Actualizar el ciclo de trabajo sin pulsos defectuosos
-Si un valor nuevo de `CCR` se aplicara al instante, podría cortar el pulso en curso o hacer que la señal volviera a subir en el mismo periodo. El servo recibiría un pulso que no corresponde a ningún ángulo pedido.
+Si un valor nuevo de `CCR` se aplicara al instante, podría cortar el pulso en curso o hacer que la señal volviera a subir en el mismo periodo. En un LED apenas se notaría, pero un servo recibiría un pulso que no corresponde a ningún ángulo pedido.
 
 Para evitarlo existe la **precarga** (*Output compare preload*): el valor nuevo espera y se aplica al empezar el siguiente periodo. La HAL la activa por ti en `HAL_TIM_PWM_ConfigChannel()`, así que puedes llamar a `__HAL_TIM_SET_COMPARE()` en cualquier momento.
 
@@ -156,34 +168,51 @@ La frecuencia del PWM depende de dos valores, `PSC` (`Prescaler`) y `ARR` (`Coun
 
 $$f_{PWM} = \frac{f_{clk}}{(PSC + 1) \times (ARR + 1)}$$
 
-Un servo necesita 50 Hz. Si se eligen 10 000 cuentas por periodo ($ARR + 1$), queda:
+Primero se elige cuántas cuentas tiene el periodo ($ARR + 1$) y después se despeja el `Prescaler`:
 
-$$PSC + 1 = \frac{f_{clk}}{f_{PWM} \times (ARR + 1)} = \frac{100\,000\,000}{50 \times 10\,000} = 200$$
+$$PSC + 1 = \frac{f_{clk}}{f_{PWM} \times (ARR + 1)}$$
 
-Con ese divisor, cada cuenta del timer dura 2 µs:
+Para el LED, 1000 cuentas dan pasos de 0,1 %. Para el servo, 10 000 cuentas permiten medir el pulso con precisión:
 
-$$t_{cuenta} = \frac{PSC + 1}{f_{clk}} = \frac{200}{100\,000\,000} = 2\ \mu s$$
+$$LED:\quad \frac{100\,000\,000}{1000 \times 1000} = 100 \qquad\qquad Servo:\quad \frac{100\,000\,000}{50 \times 10\,000} = 200$$
 
-| Parámetro | Valor calculado | Valor del registro |
-|---|---|---|
-| `Prescaler` (`PSC`) | 200 | **199** |
-| `Counter Period` (`ARR`) | 10 000 | **9999** |
+El `Prescaler` determina también cuánto dura cada cuenta del timer:
+
+$$t_{cuenta} = \frac{PSC + 1}{f_{clk}}$$
+
+| Ejemplo | $f_{PWM}$ | $PSC + 1$ | $ARR + 1$ | `Prescaler` | `Counter Period` | $t_{cuenta}$ |
+|---|---|---|---|---|---|---|
+| `PWM_LED` | 1 kHz | 100 | 1000 | **99** | **999** | 1 µs |
+| `PWM_Servo` | 50 Hz | 200 | 10 000 | **199** | **9999** | 2 µs |
 
 >[!Important]
->El timer cuenta desde 0, así que a los dos valores se les **resta 1**. STM32CubeIDE admite la resta escrita (`200-1`), que es más fácil de leer.
+>El timer cuenta desde 0, así que al `Prescaler` y al `Counter Period` se les **resta 1**. STM32CubeIDE admite la resta escrita (`100-1`), que es más fácil de leer.
 
 ## b) Resolución
 $ARR + 1$ es también el número de pasos en que puedes dividir el ciclo de trabajo. Cuanto más alta es la frecuencia del PWM, menos pasos quedan:
 
-| $f_{PWM}$ | Pasos con `PSC` = 199 (500 kHz) | Pasos con `PSC` = 0 (100 MHz) |
-|---|---|---|
-| 50 Hz | 10 000 | 2 000 000 (solo `TIM2` y `TIM5`) |
-| 1 kHz | 500 (0,2 %) | 100 000 (solo `TIM2` y `TIM5`) |
-| 20 kHz | 25 (4 %) | 5000 (0,02 %) |
+| $f_{PWM}$ | Pasos con `PSC` = 199 (500 kHz) | Pasos con `PSC` = 99 (1 MHz) | Pasos con `PSC` = 0 (100 MHz) |
+|---|---|---|---|
+| 50 Hz | **10 000** (`PWM_Servo`) | 20 000 | 2 000 000 (solo `TIM2` y `TIM5`) |
+| 1 kHz | 500 (0,2 %) | **1000** (0,1 %, `PWM_LED`) | 100 000 (solo `TIM2` y `TIM5`) |
+| 20 kHz | 25 (4 %) | 50 (2 %) | 5000 (0,02 %) |
 
 Para frecuencias altas, por ejemplo los 20 kHz habituales en motores de corriente continua, baja el `Prescaler`.
 
-## c) Ángulo del servomotor
+## c) Ciclo de trabajo del LED
+
+$$CCR = \frac{D \times (ARR + 1)}{100} \qquad\Rightarrow\qquad D = 25\ \%:\quad CCR = \frac{25 \times 1000}{100} = 250$$
+
+| Ciclo de trabajo | `CCR` | Tiempo en alto | LED |
+|---|---|---|---|
+| 0 % | 0 | 0 ms | Apagado |
+| 25 % | 250 | 0,25 ms | Brillo bajo |
+| 50 % | 500 | 0,5 ms | Brillo medio |
+| 100 % | 1000 | 1 ms (todo el periodo) | Brillo máximo |
+
+Con el 100 %, `CCR` vale 1000 y el contador solo llega a 999, así que la señal nunca baja.
+
+## d) Ángulo del servomotor
 El valor de `CCR` es el ancho del pulso dividido entre lo que dura una cuenta:
 
 $$CCR = \frac{ancho\ de\ pulso}{t_{cuenta}} \qquad\Rightarrow\qquad 0{,}5\ ms:\quad CCR = \frac{500\ \mu s}{2\ \mu s} = 250$$
@@ -202,55 +231,57 @@ $$CCR = 250 + \acute{a}ngulo \times \frac{1250 - 250}{180} \approx 250 + 5{,}56 
 Cada grado son unas 5,6 cuentas (11,1 µs), así que una cuenta equivale a 0,18°. Es más que suficiente para un servo de este tipo.
 
 >[!Tip]
->Con `Prescaler` = `100-1` y `Counter Period` = `20000-1`, la frecuencia sigue siendo de 50 Hz, pero cada cuenta dura 1 µs. Entonces `CCR` es directamente el ancho del pulso en microsegundos: de 500 a 2500. Si lo cambias, adapta también la fórmula del código.
+>En `PWM_Servo`, con `Prescaler` = `100-1` y `Counter Period` = `20000-1`, la frecuencia sigue siendo de 50 Hz, pero cada cuenta dura 1 µs. Entonces `CCR` es directamente el ancho del pulso en microsegundos: de 500 a 2500. Si lo cambias, adapta también la fórmula del código.
 
 # Configuración del Proyecto en STM32CubeIDE
 
+Los dos ejemplos se configuran igual. Solo cambian los canales, el `Prescaler` y el `Counter Period`.
+
 >[!Tip]
->El proyecto ya está en esta carpeta. Para usarlo sin crearlo desde cero, ve a `File` > `Import` > `General` > `Existing Projects into Workspace` y busca la carpeta `PWM_Servo`.
+>Los dos proyectos ya están en esta carpeta. Para usarlos sin crearlos desde cero, ve a `File` > `Import` > `General` > `Existing Projects into Workspace`, busca la carpeta `PWM` y marca el que quieras.
 
 ## 1. Crear el Proyecto
-Sigue los pasos 1 a 5 del [Blink](/PerifericosBasicos/HelloWorld/README.md#configuración-del-proyecto-en-stm32cubeide) y llama al proyecto `PWM_Servo`. En `Clock Configuration`, comprueba que **`APB1 Timer clocks`** marca **100 MHz**.
+Sigue los pasos 1 a 5 del [Blink](/PerifericosBasicos/HelloWorld/README.md#configuración-del-proyecto-en-stm32cubeide) y llama al proyecto `PWM_LED` (o `PWM_Servo`). En `Clock Configuration`, comprueba que **`APB1 Timer clocks`** marca **100 MHz**.
 
 >[!Note]
->El Blink usa el cristal externo (HSE) como fuente del reloj, y el proyecto de esta carpeta, el oscilador interno (HSI). Los dos llegan a 100 MHz, así que los cálculos no cambian. El HSE es más preciso.
+>El Blink usa el cristal externo (HSE) como fuente del reloj, y los proyectos de esta carpeta, el oscilador interno (HSI). Los dos llegan a 100 MHz, así que los cálculos no cambian. El HSE es más preciso.
 
 ## 2. Configurar el PWM
 En `Pinout & Configuration` > `Timers` > **`TIM2`**, ajusta la sección `Mode`:
 
-  | Campo | Valor | Por qué |
-  |---|---|---|
-  | `Clock Source` | `Internal Clock` | 100 MHz |
-  | `Channel1` | `PWM Generation CH1` | Servo 1 |
-  | `Channel2` | `PWM Generation CH2` | Servo 2 |
+  | Campo | `PWM_LED` | `PWM_Servo` | Por qué |
+  |---|---|---|---|
+  | `Clock Source` | `Internal Clock` | `Internal Clock` | 100 MHz |
+  | `Channel1` | `Disable` | `PWM Generation CH1` | Servo 1 |
+  | `Channel2` | `PWM Generation CH2` | `PWM Generation CH2` | LED o servo 2 |
 
   Después, en `Parameter Settings`:
 
-  | Campo | Valor | Por qué |
-  |---|---|---|
-  | `Prescaler` | `200-1` | 100 MHz → 500 kHz (2 µs por cuenta) |
-  | `Counter Mode` | `Up` | Cuenta de 0 a `ARR` |
-  | `Counter Period` | `10000-1` | 500 kHz → 50 Hz |
-  | `auto-reload preload` | `Disable` | La frecuencia no cambia durante el programa |
+  | Campo | `PWM_LED` | `PWM_Servo` | Por qué |
+  |---|---|---|---|
+  | `Prescaler` | `100-1` | `200-1` | 1 µs / 2 µs por cuenta |
+  | `Counter Mode` | `Up` | `Up` | Cuenta de 0 a `ARR` |
+  | `Counter Period` | `1000-1` | `10000-1` | 1 kHz / 50 Hz |
+  | `auto-reload preload` | `Disable` | `Disable` | La frecuencia no cambia durante el programa |
 
-  Y en **cada canal** (`PWM Generation Channel 1` y `2`), deja los valores predeterminados:
+  Y en **cada canal** activo (`PWM Generation Channel x`), deja los valores predeterminados:
 
   | Campo | Valor | Por qué |
   |---|---|---|
   | `Mode` | `PWM mode 1` | Más `CCR`, más ancho de pulso |
-  | `Pulse` | `0` | Sin pulso hasta que el programa pida un ángulo |
+  | `Pulse` | `0` | Sin pulso hasta que el programa lo cambie |
   | `Output compare preload` | `Enable` | Sin pulsos defectuosos |
   | `Fast Mode` | `Disable` | No hace falta |
   | `CH Polarity` | `High` | El pulso es el nivel alto |
 
-  Comprueba en el *pinout* que los pines asignados son `PA0` (`TIM2_CH1`) y `PA1` (`TIM2_CH2`).
+  Comprueba en el *pinout* que los pines asignados son `PA1` (`TIM2_CH2`) y, en `PWM_Servo`, también `PA0` (`TIM2_CH1`).
 
 ## 3. Generar el Código
 Haz clic en el icono de la llave amarilla para generar el código base.
 
   ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
-  STM32CubeIDE crea en `main.c` la función `MX_TIM2_Init()`. Esta es su parte principal, resumida y con comentarios añadidos:
+  STM32CubeIDE crea en `main.c` la función `MX_TIM2_Init()`. Esta es la parte principal de la de `PWM_Servo`, resumida y con comentarios añadidos. En `PWM_LED` cambian `Prescaler` y `Period`, y solo aparece el canal 2:
 
   ```C
   htim2.Instance = TIM2;
@@ -275,6 +306,15 @@ Haz clic en el icono de la llave amarilla para generar el código base.
 
 ## 4. Conexiones Físicas
 
+**`PWM_LED`**
+
+  ```
+  PA1 ──[330 Ω]──▶|── GND      LED externo (activo en alto)
+                 LED
+  ```
+
+**`PWM_Servo`**
+
   | Cable del servo | Color habitual | Conexión |
   |---|---|---|
   | Señal, servo 1 | Naranja o amarillo | `PA0` |
@@ -289,7 +329,83 @@ Haz clic en el icono de la llave amarilla para generar el código base.
 
   La mayoría de los servos de 5 V aceptan una señal de 3,3 V. Si el tuyo no responde, añade un adaptador de niveles.
 
-# Ejemplo: Control de Servomotores
+# Ejemplo 1: Brillo de un LED
+
+## Código de `PWM_LED`
+Estas son las partes de [`main.c`](/PerifericosBasicos/PWM/PWM_LED/Core/Src/main.c) escritas a mano. El resto lo genera STM32CubeIDE.
+
+**Constante y prototipo**, antes de `main()`:
+
+```C
+/* USER CODE BEGIN PD */
+#define FADE_STEP_MS   10U   /* Tiempo en cada nivel de brillo. Hay 100 niveles por rampa */
+/* USER CODE END PD */
+
+/* USER CODE BEGIN PFP */
+static void set_duty_cycle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t percent);
+/* USER CODE END PFP */
+```
+
+**Arranque y bucle principal**, dentro de `main()`:
+
+```C
+  /* USER CODE BEGIN 2 */
+  HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);
+  /* USER CODE END 2 */
+
+  /* Infinite loop */
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+    for (uint8_t duty = 0; duty < 100; duty++)      /* Sube de 0 % a 99 % */
+    {
+      set_duty_cycle(&htim2, TIM_CHANNEL_2, duty);
+      HAL_Delay(FADE_STEP_MS);
+    }
+    for (uint8_t duty = 100; duty > 0; duty--)      /* Baja de 100 % a 1 % */
+    {
+      set_duty_cycle(&htim2, TIM_CHANNEL_2, duty);
+      HAL_Delay(FADE_STEP_MS);
+    }
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+```
+
+**Función de control**, después de `main()`:
+
+```C
+/* USER CODE BEGIN 4 */
+/**
+  * @brief  Cambia el ciclo de trabajo de un canal PWM (PWM mode 1).
+  * @param  htim:    puntero al manejador del Timer.
+  * @param  channel: canal del Timer (TIM_CHANNEL_x).
+  * @param  percent: ciclo de trabajo, de 0 a 100. Los valores mayores se limitan a 100.
+  * @retval None
+  */
+static void set_duty_cycle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t percent)
+{
+  if (percent > 100) percent = 100;
+
+  uint32_t period = __HAL_TIM_GET_AUTORELOAD(htim) + 1;   /* ARR + 1 = cuentas por periodo */
+  __HAL_TIM_SET_COMPARE(htim, channel, period * percent / 100);
+}
+/* USER CODE END 4 */
+```
+
+## Explicación de `PWM_LED`
+- **`HAL_TIM_PWM_Start()`** activa la salida del canal y arranca el contador. Desde ese momento la señal sale sola.
+- **`set_duty_cycle()` lee el periodo del timer** con `__HAL_TIM_GET_AUTORELOAD()` en lugar de tenerlo escrito. Si cambias `Counter Period`, el código no cambia.
+- **Los extremos no necesitan un caso aparte.** Con 0 % el LED está apagado del todo y con 100 %, encendido sin interrupción.
+- **La CPU solo cambia el brillo.** Durante `HAL_Delay()` no hace nada y la señal sigue saliendo.
+- **Cada rampa dura unos 1,1 s, no 1 s.** `HAL_Delay()` añade 1 ms para garantizar la espera mínima, así que cada nivel dura 11 ms.
+
+>[!Tip]
+>El ojo no percibe el brillo de forma lineal: el LED parece subir muy rápido al principio y apenas cambiar al final. Para un efecto más uniforme, eleva el valor al cuadrado: `set_duty_cycle(&htim2, TIM_CHANNEL_2, duty * duty / 100);`.
+
+# Ejemplo 2: Control de Servomotores
 
 ## Código de `PWM_Servo`
 Estas son las partes de [`main.c`](/PerifericosBasicos/PWM/PWM_Servo/Core/Src/main.c) escritas a mano. El resto lo genera STM32CubeIDE.
@@ -355,7 +471,7 @@ void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle)
 
 ## Explicación de `PWM_Servo`
 - **`HAL_TIM_PWM_Start()`** activa la salida de un canal y arranca el contador. Hay que llamarla **una vez por canal**: si olvidas uno, ese servo no recibe señal.
-- **`set_servo_angle()`** aplica la fórmula del [apartado c](#c-ángulo-del-servomotor). El resultado se mide en cuentas de 2 µs, no en microsegundos.
+- **`set_servo_angle()`** aplica la fórmula del [apartado d](#d-ángulo-del-servomotor). El resultado se mide en cuentas de 2 µs, no en microsegundos.
 - **`__HAL_TIM_SET_COMPARE()`** escribe el `CCR` del canal. El pulso nuevo empieza en el siguiente periodo, como máximo 20 ms después.
 - **La función no espera a que el servo llegue.** Solo cambia el pulso; el servo tarda unas décimas de segundo en moverse. De eso se encarga `HAL_Delay(1000)`.
 - **Un ángulo mayor de 180 se limita.** Sin ese límite, un valor de 255 generaría un pulso de 3,3 ms, que empuja el servo contra su tope mecánico, donde se calienta y puede dañarse.
@@ -377,38 +493,43 @@ Los extremos de 0,5 y 2,5 ms son habituales, pero **no todos los servos los alca
 Conecta el ST-Link V2 y sigue los pasos del [Blink](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa).
 
 >[!Note]
->Los servos se mueven **en cuanto termina la grabación** o se reinicia la placa. Deja libre su recorrido antes de grabar.
+>En `PWM_Servo`, los servos se mueven **en cuanto termina la grabación** o se reinicia la placa. Deja libre su recorrido antes de grabar.
 
 >[!Tip]
->Con el programa detenido en el depurador, abre `Window` > `Show View` > `SFRs` y busca `TIM2`. `PSC` debe valer `199` y `ARR`, `9999`. `CCR1` y `CCR2` muestran el pulso de cada servo.
+>Con el programa detenido en el depurador, abre `Window` > `Show View` > `SFRs` y busca `TIM2`. `PSC` y `ARR` deben valer `99` y `999` en `PWM_LED`, y `199` y `9999` en `PWM_Servo`. `CCR1` y `CCR2` muestran el valor de comparación de cada canal.
 
 # ¿Por qué funciona así?
 
-- **El pin lo controla el timer, no el GPIO.** `PA0` y `PA1` están en modo *Alternate Function* y conectados a `TIM2`. `HAL_GPIO_WritePin()` no tiene efecto sobre ellos.
+- **El pin lo controla el timer, no el GPIO.** Los pines del PWM están en modo *Alternate Function* y conectados a `TIM2`. `HAL_GPIO_WritePin()` no tiene efecto sobre ellos.
 - **No hay interrupciones.** El hardware sube y baja la señal al comparar el contador con `CCR`. `HAL_Delay()` detiene el programa, pero no la señal.
+- **El LED no se ve parpadear a 1 kHz.** Se enciende y se apaga mil veces por segundo, y el ojo percibe la media.
 - **Los dos servos comparten timer.** Necesitan la misma frecuencia (50 Hz) y cada uno tiene su propio `CCR`.
 - **Los servos no se mueven al arrancar el PWM.** `Pulse` vale 0, así que no hay pulsos hasta la primera llamada a `set_servo_angle()`.
-- **La frecuencia se cambia con cuidado.** Si quieres variar `ARR` con el programa en marcha, activa antes `auto-reload preload`. Sin esa opción, si el contador ya pasó del nuevo `ARR`, sigue hasta el final de sus 32 bits: a 500 kHz son más de dos horas sin pulsos.
+- **La frecuencia se cambia con cuidado.** Si quieres variar `ARR` con el programa en marcha, activa antes `auto-reload preload`. Sin esa opción, si el contador ya pasó del nuevo `ARR`, sigue hasta el final de sus 32 bits: a 500 kHz son más de dos horas sin un periodo nuevo.
 
-# Adaptar el Ejemplo a Otro STM32
-Con otro reloj solo hay que recalcular el `Prescaler`. Si mantienes 10 000 cuentas y 50 Hz, cada cuenta sigue durando 2 µs y **el código no cambia**.
+# Adaptar los Ejemplos a Otro STM32
+Con otro reloj solo hay que recalcular el `Prescaler`. Si mantienes el mismo `Counter Period`, cada cuenta sigue durando lo mismo y **el código no cambia**.
 
 Por ejemplo, los timers del STM32F103 funcionan a 72 MHz:
 
-$$PSC + 1 = \frac{72\,000\,000}{50 \times 10\,000} = 144$$
+$$LED:\quad \frac{72\,000\,000}{1000 \times 1000} = 72 \qquad\qquad Servo:\quad \frac{72\,000\,000}{50 \times 10\,000} = 144$$
 
 | | STM32F411 | STM32F103 |
 |---|---|---|
 | Reloj de `TIM2` | 100 MHz | 72 MHz |
-| `Prescaler` | `200-1` | `144-1` |
-| `Counter Period` | `10000-1` | `10000-1` |
-| Duración de una cuenta | 2 µs | 2 µs |
-| `CCR` de 0° a 180° | 250 a 1250 | 250 a 1250 |
+| `Prescaler` de `PWM_LED` | `100-1` | `72-1` |
+| `Prescaler` de `PWM_Servo` | `200-1` | `144-1` |
+| `Counter Period` | `1000-1` / `10000-1` | Los mismos |
 
 Si cambias de timer o de canal, sustituye también `&htim2` y `TIM_CHANNEL_x` en el código.
 
 # Resultado Esperado
-La secuencia avanza un paso por segundo y se repite:
+
+**`PWM_LED`**
+- El LED se enciende poco a poco durante 1,1 s y se apaga durante otro tanto, de forma continua.
+- En `PA1` se mide una señal de unos 1 kHz cuyo ancho cambia sin parar.
+
+**`PWM_Servo`**, con un paso por segundo:
 
 | Paso | Servo 1 (`PA0`) | Servo 2 (`PA1`) |
 |---|---|---|
@@ -417,7 +538,7 @@ La secuencia avanza un paso por segundo y se repite:
 | 3 | 180° (2,5 ms) | 0° (0,5 ms) |
 
 ## Verificación con osciloscopio
-La frecuencia se mantiene cerca de 50 Hz y solo cambia el ancho del pulso.
+Estas capturas son de `PWM_Servo`. La frecuencia se mantiene cerca de 50 Hz y solo cambia el ancho del pulso.
 
 **Posición a 0° (`CCR` = 250)**
 
@@ -441,6 +562,8 @@ El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan
 | Síntoma | Causa probable | Qué revisar |
 |---|---|---|
 | No hay señal en el pin | El canal no se arrancó, o el pin es otro | `HAL_TIM_PWM_Start()` y el *pinout* |
+| El LED está siempre encendido o apagado | LED al revés, o ciclo de trabajo fijo | Polaridad del LED y que el programa no esté detenido |
+| El brillo va al revés de lo esperado | LED conectado a 3,3 V en lugar de a GND, o señal invertida | Conexión del LED, `PWM mode 1` y `CH Polarity` en `High` |
 | Funciona un servo y el otro no | Falta arrancar su canal | Una llamada a `HAL_TIM_PWM_Start()` por canal |
 | El servo no se mueve ni hace fuerza | Falta la alimentación o el GND común | Fuente de 5 V y GND |
 | El servo no se mueve, pero la señal es correcta | No reconoce los 3,3 V | Adaptador de niveles |
@@ -448,8 +571,8 @@ El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan
 | El servo zumba en un extremo | Fuerza su tope mecánico | [Calibrar el servo](#calibrar-el-servo) |
 | La placa se reinicia al mover los servos | Cae la tensión por su consumo | Alimentación separada para los servos |
 | El servo 1 pierde la señal al pulsar KEY | El botón conecta `PA0` a GND | No pulsarlo, o cambiar de pin |
-| La frecuencia no es de 50 Hz | Reloj o `Prescaler` incorrectos | `APB1 Timer clocks` y [apartado a](#a-frecuencia) |
-| El pulso está invertido | Modo o polaridad | `PWM mode 1` y `CH Polarity` en `High` |
+| La frecuencia no es la esperada | Reloj, `Prescaler` o `Counter Period` incorrectos | `APB1 Timer clocks` y [apartado a](#a-frecuencia) |
+| El pulso del servo está invertido | Modo o polaridad | `PWM mode 1` y `CH Polarity` en `High` |
 
 # Estructura del Directorio
 
@@ -457,13 +580,15 @@ El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan
 PWM/
 ├── README.md
 ├── Images/                  # Capturas del osciloscopio
+├── PWM_LED/                 # Proyecto de STM32CubeIDE: brillo de un LED a 1 kHz
+│   ├── Core/Src/main.c      # Código del ejemplo
+│   └── PWM_LED.ioc          # Configuración del timer y del pin
 └── PWM_Servo/               # Proyecto de STM32CubeIDE: dos servomotores a 50 Hz
     ├── Core/Src/main.c      # Código del ejemplo
     └── PWM_Servo.ioc        # Configuración del timer y de los pines
 ```
 
 # Próximas Implementaciones
-- **Brillo de un LED**: PWM a 1 kHz con un ciclo de trabajo que sube y baja de forma gradual.
 - **Movimiento suave**: avanzar el servo grado a grado desde la interrupción de un timer, sin bloquear el `while (1)`.
 - **Motor de corriente continua**: PWM a 20 kHz con un puente H.
 
