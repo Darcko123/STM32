@@ -115,6 +115,7 @@ STM32/
 │   ├── MatrixKeypad/
 │   ├── PWM/
 │   ├── ServomotorPotentiometer/
+│   ├── SPI/
 │   ├── StepperWithTimer/
 │   ├── TimerInterrupt/
 │   ├── UART/
