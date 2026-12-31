@@ -7,7 +7,7 @@
   * @description
   * Este programa implementa un escáner de teclado matricial 4x4 para microcontroladores STM32.
   * Características:
-  * - Antirrebote de hardware con retardo configurable
+  * - Antirrebote por software con retardo configurable
   * - Detección de pulsaciones de teclas con prevención de repetición
   * - Salida UART para la pantalla del terminal
   * - Borrado de la pantalla del terminal entre pulsaciones de teclas
