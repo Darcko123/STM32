@@ -119,11 +119,11 @@ $f = \frac{1}{T}$
 
 Los temporizadores `TIM2`, `TIM3` y `TIM4` del **STM32F411CEU6** se alimentan desde el bus **APB1**.
 
-![Bus de Datos](/PerifericosBasicos/TimerInterrupt/Images/BusDatos.png)
+![Bus de Datos](/PerifericosBasicos/TimerInterrupt/images/BusDatos.png)
 
 El bus **APB1** tiene una frecuencia máxima de **50 MHz**, pero los temporizadores asociados pueden recibir el doble de esa frecuencia (**100 MHz**) cuando el prescaler del bus es distinto de 1.
 
-![Timer Clocks](/PerifericosBasicos/TimerInterrupt/Images/TimerClocks.png)
+![Timer Clocks](/PerifericosBasicos/TimerInterrupt/images/TimerClocks.png)
 
 > [!NOTE]  
 > La frecuencia del reloj de los timers varía entre modelos de microcontroladores.  
@@ -196,7 +196,7 @@ En este ejemplo, se seleccionan los siguientes pines del puerto **GPIOB**:
 
 De esta forma, el *pinout* del proyecto quedará como se muestra a continuación:
 
-![Pinout](/PerifericosBasicos/TimerInterrupt/Images/Pinout.png)
+![Pinout](/PerifericosBasicos/TimerInterrupt/images/Pinout.png)
 
 ### 5. Generar el Código
 

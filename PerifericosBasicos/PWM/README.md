@@ -542,11 +542,11 @@ Estas capturas son de `PWM_Servo`. La frecuencia se mantiene cerca de 50 Hz y so
 
 **Posición a 0° (`CCR` = 250)**
 
-![Señal PWM para 0°](/PerifericosBasicos/PWM/Images/0Degrees.jpg)
+![Señal PWM para 0°](/PerifericosBasicos/PWM/images/0Degrees.jpg)
 
 **Posición a 180° (`CCR` = 1250)**
 
-![Señal PWM para 180°](/PerifericosBasicos/PWM/Images/180Degrees.jpg)
+![Señal PWM para 180°](/PerifericosBasicos/PWM/images/180Degrees.jpg)
 
 | Medida | Teoría, 0° | Captura, 0° | Teoría, 180° | Captura, 180° |
 |---|---|---|---|---|
@@ -579,7 +579,7 @@ El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan
 ```
 PWM/
 ├── README.md
-├── Images/                  # Capturas del osciloscopio
+├── images/                  # Capturas del osciloscopio
 ├── PWM_LED/                 # Proyecto de STM32CubeIDE: brillo de un LED a 1 kHz
 │   ├── Core/Src/main.c      # Código del ejemplo
 │   └── PWM_LED.ioc          # Configuración del timer y del pin

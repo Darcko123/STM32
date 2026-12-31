@@ -122,14 +122,14 @@ Este método es más eficiente cuando se requiere realizar conversiones continua
 > [!NOTE]  
 > El ADC del microcontrolador **STM32F103** no cuenta con la opción para configurar la resolución. Por defecto, trabaja a **12 bits**.
 
-![Polling](/PerifericosBasicos/ADC/Images/ConfPolling.png)
+![Polling](/PerifericosBasicos/ADC/images/ConfPolling.png)
 
 De forma predeterminada, se utiliza el pin **ADC0** como entrada del ADC.
 
 La visualización de la información se realizará mediante **UART**. La configuración de los pines puede consultarse en el apartado [UART](/PerifericosBasicos/UART/README.md).
 
 Por lo tanto, el *pinout* del proyecto quedaría como se muestra a continuación:  
-![PinoutPolling](/PerifericosBasicos/ADC/Images/PinoutPolling.png)
+![PinoutPolling](/PerifericosBasicos/ADC/images/PinoutPolling.png)
 
 #### 3. Generar el Código
 Haga clic en el icono de la **llave amarilla** para generar el código base.  
@@ -187,7 +187,7 @@ int main(void)
 
 Resultado:
 
-![ResultadoPolling](/PerifericosBasicos/ADC/Images/ResultPolling.png)
+![ResultadoPolling](/PerifericosBasicos/ADC/images/ResultPolling.png)
 
 #### Explicación del Funcionamiento de la Lógica dentro del `while`
 Dentro del bucle principal while(1), se ejecuta continuamente el proceso de conversión analógico-digital (ADC) mediante el modo Polling. A continuación, se detalla cada paso de la lógica implementada:
@@ -265,9 +265,9 @@ A continuación, diríjase al menú superior y configure:
 **NVIC Settings**
 - `ADC1 and ADC2 Global Interrupt`: Enabled  
 
-![Interrupt](/PerifericosBasicos/ADC/Images/ConfInterrupt.png)
+![Interrupt](/PerifericosBasicos/ADC/images/ConfInterrupt.png)
 
-![NVIC](/PerifericosBasicos/ADC/Images/NVICInterrupt.png)
+![NVIC](/PerifericosBasicos/ADC/images/NVICInterrupt.png)
 
 La visualización de los datos se realizará mediante **UART**, por lo que la configuración deberá ser la misma que en el modo *Polling*.
 
@@ -364,13 +364,13 @@ Para la configuración del pin, acceda a:
 
 A continuación, diríjase al menú superior:
 
-![DMA](/PerifericosBasicos/ADC/Images/ConfDMA.png)
+![DMA](/PerifericosBasicos/ADC/images/ConfDMA.png)
 
 Como se observa en la imagen anterior, es necesario habilitar el `Continous Conversion Mode`.  
 Esto garantiza que cada conversión inicie inmediatamente después de finalizar la anterior, permitiendo que el proceso se ejecute de forma ininterrumpida y la interrupción se active con una frecuencia constante.  
 Para un solo canal, este método asegura que el mismo canal se convierta de manera continua.
 
-![DMA_Settings](/PerifericosBasicos/ADC/Images/DMASettigns.png)
+![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
 
 Luego, acceda a la sección **DMA Settings** y agregue una solicitud para el ADC.  
 Configure el modo en **Circular** para que el DMA se reactive automáticamente después de cada transferencia.  
@@ -548,7 +548,7 @@ Para configurar los pines correspondientes a los canales del ADC, acceda a:
 Al habilitar el **Scan Conversion Mode**, el ADC recorrerá automáticamente los canales en el orden definido (Rank 1 → Rank 2 → Rank 3).  
 El **Continuous Conversion Mode** garantiza que, al finalizar la última conversión, el proceso se reinicie de forma automática, permitiendo una lectura cíclica sin intervención manual.
 
-![DMA](/PerifericosBasicos/ADC/Images/ConfDMAMultichannel.png)
+![DMA](/PerifericosBasicos/ADC/images/ConfDMAMultichannel.png)
 
 ---
 
@@ -558,7 +558,7 @@ A continuación, diríjase a la sección **DMA Settings** y agregue una solicitu
 Configure el modo en **Circular** para que el DMA se reactive automáticamente después de cada secuencia de conversiones.  
 Si se selecciona el modo **Normal**, el DMA se detendrá al finalizar la transferencia y deberá reiniciarse manualmente.
 
-![DMA_Settings](/PerifericosBasicos/ADC/Images/DMASettigns.png)
+![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
 
 A diferencia del microcontrolador `STM32F103`, el `STM32F446` permite habilitar la opción **DMA Continuous Request**, la cual mantiene activa la comunicación entre el ADC y el DMA, asegurando un flujo continuo de datos.
 
