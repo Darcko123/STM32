@@ -176,7 +176,7 @@ int main(void)
    * 1. Desconecta todas las entradas del ADC
    * 2. Mide el offset interno
    * 3. Ajusta los registros de calibración
-   * 4. Tarda aproximadamente 83 ciclos ADC (~7 µs a 12 MHz)
+   * 4. Tarda aproximadamente 83 ciclos ADC (~21 µs a 4 MHz, el reloj del ADC en este proyecto)
    *
    * IMPORTANTE: Debe llamarse ANTES de iniciar conversiones
    */

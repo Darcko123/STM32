@@ -1,11 +1,10 @@
 # ADC en STM32
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![ADC](https://img.shields.io/badge/Protocol-ADC-yellow)](https://es.wikipedia.org/wiki/Convertidor_anal%C3%B3gico-digital)
+[![STM32](https://img.shields.io/badge/Platform-STM32F103-blue)](https://www.st.com/en/microcontrollers-microprocessors/stm32f1-series.html)
+[![ADC](https://img.shields.io/badge/Peripheral-ADC-orange)](https://es.wikipedia.org/wiki/Conversor_de_se%C3%B1al_anal%C3%B3gica_a_digital)
 
-Este documento presenta una guía completa para la implementación del **ADC (Analog-to-Digital Converter)** en microcontroladores STM32, utilizando **STM32CubeIDE**.
-Incluye explicaciones detalladas sobre la configuración del periférico y ejemplos prácticos que facilitan la comprensión y aplicación del ADC en proyectos embebidos. Además, se realiza una comparación entre los modos de operación bloqueante, no bloqueante e interrupción.
+Guía para medir tensiones con el **ADC** de un **STM32** desde cero, con **STM32CubeIDE** y las funciones HAL. Muestra tres formas de leerlo (**polling**, **interrupción** y **DMA**) y termina con la lectura de varios canales.
 
 ---
 
@@ -14,675 +13,637 @@ Incluye explicaciones detalladas sobre la configuración del periférico y ejemp
 - [ADC en STM32](#adc-en-stm32)
   - [Índice](#índice)
   - [Descripción General](#descripción-general)
-  - [Características Principales](#características-principales)
+  - [Conceptos Básicos](#conceptos-básicos)
+    - [¿Qué es un ADC?](#qué-es-un-adc)
+    - [De Número a Voltios](#de-número-a-voltios)
+    - [Canales y Pines](#canales-y-pines)
+    - [Conversión Única o Continua](#conversión-única-o-continua)
+    - [Tiempo de Muestreo](#tiempo-de-muestreo)
   - [Componentes Requeridos](#componentes-requeridos)
-  - [Polling](#polling)
-    - [Ventajas](#ventajas)
-    - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide)
-      - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto)
-      - [2. Configuración de pines](#2-configuración-de-pines)
-        - [ADC Scan Conversion Mode](#adc-scan-conversion-mode)
-        - [ADC Continouse Conversion Mode](#adc-continouse-conversion-mode)
-      - [3. Generar el Código](#3-generar-el-código)
-    - [Implementación de Recepción de Datos](#implementación-de-recepción-de-datos)
-      - [Explicación del Funcionamiento de la Lógica dentro del `while`](#explicación-del-funcionamiento-de-la-lógica-dentro-del-while)
-        - [1. Inicio de la Conversión ADC](#1-inicio-de-la-conversión-adc)
-        - [2. Epera por la Finalización de la conversión (Polling)](#2-epera-por-la-finalización-de-la-conversión-polling)
-        - [3. Lectura del Valor Digital Convertido](#3-lectura-del-valor-digital-convertido)
-        - [4. Detención del ADC](#4-detención-del-adc)
-  - [Interrupción](#interrupción)
-    - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide-1)
-      - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto-1)
-      - [2. Configuración de Pines](#2-configuración-de-pines-1)
-      - [3. Generar el Código](#3-generar-el-código-1)
-    - [Implementación de Recepción de Datos](#implementación-de-recepción-de-datos-1)
-  - [DMA](#dma)
-    - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide-2)
-      - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto-2)
-      - [2. Configuración de Pines](#2-configuración-de-pines-2)
-      - [3. Generar el Código](#3-generar-el-código-2)
-    - [Implementación de Recepción de Datos](#implementación-de-recepción-de-datos-2)
-      - [Explicación detallada](#explicación-detallada)
-  - [Interrupción vs DMA](#interrupción-vs-dma)
-  - [ADC Multicanal DMA Circular](#adc-multicanal-dma-circular)
-    - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide-3)
-      - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto-3)
-      - [2. Configuración de Pines](#2-configuración-de-pines-3)
-    - [Configuración del DMA](#configuración-del-dma)
-      - [3. Generar el Código](#3-generar-el-código-3)
-    - [Implementación de Recepción de Datos](#implementación-de-recepción-de-datos-3)
-      - [Explicación del Funcionamiento](#explicación-del-funcionamiento)
-      - [Nota personal](#nota-personal)
-  - [Distribución](#distribución)
+  - [Preparación del Proyecto](#preparación-del-proyecto)
+    - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto)
+    - [2. Configuración del ADC1](#2-configuración-del-adc1)
+    - [3. Reloj del ADC](#3-reloj-del-adc)
+    - [4. Configuración del USART1](#4-configuración-del-usart1)
+    - [5. Generar el Código](#5-generar-el-código)
+    - [6. Conexiones Físicas](#6-conexiones-físicas)
+  - [Ejemplo 1: Polling](#ejemplo-1-polling)
+    - [Código con Polling](#código-con-polling)
+    - [Explicación del Polling](#explicación-del-polling)
+    - [Resultado con Polling](#resultado-con-polling)
+  - [Ejemplo 2: Interrupción](#ejemplo-2-interrupción)
+    - [Configuración para Interrupción](#configuración-para-interrupción)
+    - [Código con Interrupción](#código-con-interrupción)
+    - [Explicación de la Interrupción](#explicación-de-la-interrupción)
+  - [Ejemplo 3: DMA](#ejemplo-3-dma)
+    - [Configuración para DMA](#configuración-para-dma)
+    - [Código con DMA](#código-con-dma)
+    - [Explicación del DMA](#explicación-del-dma)
+  - [Ejemplo 4: Varios Canales con DMA](#ejemplo-4-varios-canales-con-dma)
+    - [Configuración para Varios Canales](#configuración-para-varios-canales)
+    - [Código para Varios Canales](#código-para-varios-canales)
+    - [Explicación de Varios Canales](#explicación-de-varios-canales)
+  - [¿Qué Modo Elegir?](#qué-modo-elegir)
+  - [Para Practicar](#para-practicar)
+  - [Usar un STM32F4](#usar-un-stm32f4)
+  - [Solución de Problemas](#solución-de-problemas)
+  - [Consideraciones Importantes](#consideraciones-importantes)
+  - [Estructura del Directorio](#estructura-del-directorio)
   - [Licencia](#licencia)
-
-## Descripción General
-El objetivo de este tutorial es guiar paso a paso en la configuración del entorno de desarrollo, la generación del código base mediante **STM32CubeIDE**, y la implementación de diferentes métodos de uso del ADC utilizando las funciones de la capa de abstracción de hardware (HAL).
 
 ---
 
-## Características Principales
+## Descripción General
 
-- ✅ Configuración completa del protocolo ADC.
-- ✅ Ejemplos funcionales de recepción.
-- ✅ Comparación entre modos bloqueantes, no bloqueantes e interrupciones.
-- ✅ Compatible con cualquier microcontrolador STM32 que disponga de ADC.
+La guía avanza con cuatro ejemplos. Los tres primeros miden lo mismo, un potenciómetro, de tres formas distintas:
+
+| Orden | Proyecto | Cómo sabe el programa que la medida está lista |
+| :---: | --- | --- |
+| 1 | `ADC_Polling` | Espera hasta que termina |
+| 2 | `ADC_Interrupt` | El ADC lo avisa con una interrupción |
+| 3 | `ADC_DMA` | El DMA copia la medida a una variable y avisa |
+| 4 | `ADC_DMA_Multichannel` | Igual que el 3, con tres entradas |
+
+Empiece por el primero: es suficiente para muchos proyectos.
+
+**Antes de empezar** conviene haber completado:
+
+- [Blink](/PerifericosBasicos/HelloWorld/README.md): crear un proyecto, generar el código y cargarlo en la placa.
+- [UART](/PerifericosBasicos/UART/README.md): los resultados se muestran en una terminal serie.
+- [EXTI](/PerifericosBasicos/EXTI/README.md), para los ejemplos 2 a 4: qué son las interrupciones y los *callbacks*.
+
+>[!Important]
+> Los cuatro proyectos son para la **Blue Pill (STM32F103C8T6)**. Si tiene una Black Pill, consulte [los cambios necesarios](#usar-un-stm32f4).
+
+---
+
+## Conceptos Básicos
+
+### ¿Qué es un ADC?
+
+Un pin normal sólo distingue dos niveles: alto o bajo. Un **ADC** (*Analog-to-Digital Converter*, convertidor analógico-digital) mide **cuánta** tensión hay en el pin y la convierte en un número.
+
+Sirve para leer todo lo que entregue una tensión variable: potenciómetros, sensores de luz o de temperatura, baterías...
+
+El ADC del STM32F103 es de **12 bits**: divide el rango de 0 a 3.3 V en 2¹² = 4096 escalones, numerados de **0 a 4095**.
+
+| Tensión en el pin | Valor del ADC |
+| ---: | ---: |
+| 0 V | 0 |
+| 0.825 V | 1024 |
+| 1.65 V | 2048 |
+| 3.3 V | 4095 |
+
+>[!Warning]
+> No aplique más de **3.3 V** ni tensiones negativas a un pin del ADC: puede dañar el microcontrolador.
+
+### De Número a Voltios
+
+Es una regla de tres:
+
+$$V = \frac{valor \times 3.3}{4095}$$
+
+Por ejemplo, si el ADC devuelve 2048: 2048 × 3.3 / 4095 = 1.65 V.
+
+Los 3.3 V son la **tensión de referencia**, la que el ADC toma como máximo. En la Blue Pill es la propia alimentación, así que, si no son exactamente 3.3 V, la medida se desvía en la misma proporción.
+
+### Canales y Pines
+
+El ADC tiene varias entradas, llamadas **canales**, cada una unida a un pin fijo:
+
+| Canal | Pin |
+| --- | --- |
+| `IN0` | `PA0` |
+| `IN1` | `PA1` |
+| `IN2` | `PA2` |
+
+El ADC mide un solo canal a la vez. Para leer varios, los recorre uno tras otro. A eso se le llama **escaneo** (*scan*).
+
+### Conversión Única o Continua
+
+Medir una vez se llama hacer una **conversión**. En STM32CubeMX se elige qué ocurre al terminarla, con `Continuous Conversion Mode`:
+
+- **Disabled** (única): el ADC se detiene. Para volver a medir hay que pedírselo.
+- **Enabled** (continua): empieza otra de inmediato, y así sin parar.
+
+### Tiempo de Muestreo
+
+Antes de convertir, el ADC deja entrar la tensión del pin durante un instante, el **tiempo de muestreo** (`Sampling Time`), que se mide en ciclos del reloj del ADC. Si es demasiado corto, la medida sale mal.
+
+Un potenciómetro de 10 kΩ necesita un tiempo largo. **55.5 ciclos** es un buen valor para empezar, y es el que se recomienda en esta guía.
+
 ---
 
 ## Componentes Requeridos
 
 - **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
-- **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.  
-- **Programador/depurador**: ST-Link V2.  
-- **Fuente de alimentación**: 5 V.
-- **Convertidor TTL a USB** (cualquier modelo es válido).
-- **Potenciometros**.
+- **Placa de desarrollo**: STM32F103C8T6 (Blue Pill) o compatible.
+- **Programador/depurador**: ST-Link V2.
+- **Convertidor TTL a USB**, para ver los resultados en una terminal serie.
+- **1 potenciómetro** de 1 a 10 kΩ (3 para el ejemplo 4).
+- Protoboard y cables.
 
-Ejemplo de convertidor sugerido:
+---
 
-![TTL_A_USB](/PerifericosBasicos/UART/images/TTL_USB.png)
+## Preparación del Proyecto
 
-## Polling
+Esta configuración es la del ejemplo 1 y la base de los demás. Cada ejemplo indica después qué cambia.
 
-El modo **Polling** del ADC consiste en que el microcontrolador inicia una conversión y espera hasta que esta finalice. Una vez completada, se lee el valor digital resultante del ADC.  
-Este método es sencillo de implementar; sin embargo, es bloqueante, ya que mantiene ocupado al CPU durante el proceso de espera. Por esta razón, no es la opción más eficiente para aplicaciones en tiempo real.
+### 1. Crear un Nuevo Proyecto
+Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz.
 
-### Ventajas
-El modo **Polling** es fácil de configurar y resulta adecuado cuando únicamente se requiere realizar la lectura de un canal analógico.
+### 2. Configuración del ADC1
+- Acceda a `Pinout & Configuration` > `Analog` > `ADC1`.
+- En `Mode`, marque `IN0`. Se configurará automáticamente el pin `PA0`.
 
-### Configuración del Proyecto en STM32CubeIDE
+En `Parameter Settings`, conserve los valores predeterminados:
 
-#### 1. Crear un Nuevo Proyecto
-Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj.
-
-#### 2. Configuración de pines
-Para configurar el pin correspondiente, acceda a:  
-`Pinout & Configuration` → `Analog` → `ADC1` → **Habilitar canal 0** (`IN0`).
-
-Deje las configuraciones con los valores predeterminados, es decir:
-
-**ADCs Common Settings**
-- `Mode`: Independent Mode
-
-**ADC Settings**
-- `Data Alignment`: Right alignment
-- `Scan Conversion Mode`: Disable 
-- `Continous Conversion Mode`: Disable 
-- `Discontinous Conversion Mode`: Disable
-
-##### ADC Scan Conversion Mode
-Este modo permite escanear un grupo de canales analógicos. Se activa automáticamente cuando se configuran múltiples canales.  
-Se realiza una conversión por cada canal del grupo; tras finalizar una conversión, el ADC pasa automáticamente al siguiente canal.  
-Si el `Continuous Conversion Mode` está habilitado, el proceso no se detiene en el último canal, sino que vuelve al primero y repite el ciclo de forma continua.
-
-##### ADC Continouse Conversion Mode
-En el modo `Continuous Conversion Mode`, el ADC inicia una nueva conversión inmediatamente después de que la anterior haya finalizado.  
-Este método es más eficiente cuando se requiere realizar conversiones continuas. En el caso de un solo canal, este se convertirá repetidamente de forma automática.
-
-> [!NOTE]  
-> El ADC del microcontrolador **STM32F103** no cuenta con la opción para configurar la resolución. Por defecto, trabaja a **12 bits**.
+| Parámetro | Valor |
+| --- | --- |
+| `Mode` | Independent mode |
+| `Data Alignment` | Right alignment |
+| `Scan Conversion Mode` | Disabled |
+| `Continuous Conversion Mode` | Disabled |
+| `Discontinuous Conversion Mode` | Disabled |
+| `Number Of Conversion` | 1 |
 
 ![Polling](/PerifericosBasicos/ADC/images/ConfPolling.png)
 
-De forma predeterminada, se utiliza el pin **ADC0** como entrada del ADC.
+Por último, despliegue `Rank` y cambie `Sampling Time` a **55.5 Cycles**.
 
-La visualización de la información se realizará mediante **UART**. La configuración de los pines puede consultarse en el apartado [UART](/PerifericosBasicos/UART/README.md).
+>[!Note]
+> Los proyectos `ADC_Polling` y `ADC_Interrupt` del repositorio conservan el valor predeterminado, 1.5 ciclos. Funcionan, pero la medida es menos exacta con un potenciómetro de 10 kΩ.
 
-Por lo tanto, el *pinout* del proyecto quedaría como se muestra a continuación:  
-![PinoutPolling](/PerifericosBasicos/ADC/images/PinoutPolling.png)
-
-#### 3. Generar el Código
-Haga clic en el icono de la **llave amarilla** para generar el código base.  
-![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
-
-### Implementación de Recepción de Datos
-
-```C
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
-#include "stdio.h"
-#include "string.h"
-/* USER CODE END Includes */
-
-/* USER CODE BEGIN PV */
-uint32_t ADC_VAL;
-
-char buffer[15];
-/* USER CODE END PV */
-
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
-int main(void)
-{
-    /* USER CODE BEGIN 2 */
-    HAL_ADC_Start(&hadc1);
-    /* USER CODE END 2 */
-    
-    /* Infinite loop */
-    /* USER CODE BEGIN WHILE */
-    while(1)
-    {
-        HAL_ADC_Start(&hadc1);
-	      if(HAL_ADC_PollForConversion(&hadc1, 1000) == HAL_OK)
-	      {
-            ADC_VAL = HAL_ADC_GetValue(&hadc1);
-	      }
-	      HAL_ADC_Stop(&hadc1);
-
-	      sprintf(buffer, "ADC: %lu\r\n", ADC_VAL);
-
-        HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 1000);
-
-        HAL_Delay(500);
-        /* USER CODE END WHILE */
-
-        /* USER CODE BEGIN 3 */
-    }
-    /* USER CODE END 3 */
-}
+### 3. Reloj del ADC
+El ADC del STM32F103 admite como máximo **14 MHz**. En la pestaña `Clock Configuration`, busque `ADC Prescaler` y seleccione **/6**. Debe quedar así:
 
 ```
+72 MHz / 6 = 12 MHz
+```
 
-Resultado:
+Si el valor aparece en rojo, supera el máximo.
+
+### 4. Configuración del USART1
+Configure el `USART1` en modo `Asynchronous` a 115200 baudios, tal como se describe en la [guía de UART](/PerifericosBasicos/UART/README.md#2-configuración-del-usart1).
+
+El *pinout* queda así:
+
+![PinoutPolling](/PerifericosBasicos/ADC/images/PinoutPolling.png)
+
+### 5. Generar el Código
+Haga clic en el icono de la llave amarilla para generar el código base.
+![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
+
+### 6. Conexiones Físicas
+
+Realice las conexiones con la placa **desconectada** de la alimentación. Un potenciómetro tiene tres patas. Al girarlo, la tensión de la pata central varía entre las de los dos extremos:
+
+| Potenciómetro | STM32F103 |
+| --- | --- |
+| Un extremo | `3.3V` |
+| Pata **central** | `PA0` |
+| Otro extremo | `GND` |
+
+| STM32F103 | TTL |
+| --------- | --- |
+| `PA9` TX  | RX  |
+| `PA10` RX | TX  |
+| `GND`     | GND |
+
+---
+
+## Ejemplo 1: Polling
+
+**Objetivo**: medir la tensión del potenciómetro cada 500 ms y mostrarla en la terminal.
+
+En **polling**, el programa inicia la conversión y **espera** a que termine. Es la forma más sencilla.
+
+### Código con Polling
+
+Cada bloque va en la sección de `main.c` que indican sus comentarios `USER CODE`:
+
+```C
+/* USER CODE BEGIN Includes */
+#include "stdio.h"   // Para sprintf()
+#include "string.h"  // Para strlen()
+/* USER CODE END Includes */
+
+/* USER CODE BEGIN PD */
+#define ADC_TIMEOUT     1000  // Espera máxima de la conversión (ms)
+#define UART_TIMEOUT    1000  // Espera máxima de la transmisión (ms)
+#define SAMPLE_DELAY    500   // Pausa entre medidas (ms)
+/* USER CODE END PD */
+
+/* USER CODE BEGIN PV */
+uint32_t ADC_VAL;    // Valor medido (0-4095)
+char buffer[15];     // Texto que se envía por UART
+/* USER CODE END PV */
+```
+
+```C
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+    HAL_ADC_Start(&hadc1);                                         // 1. Iniciar
+    if (HAL_ADC_PollForConversion(&hadc1, ADC_TIMEOUT) == HAL_OK)  // 2. Esperar
+    {
+      ADC_VAL = HAL_ADC_GetValue(&hadc1);                          // 3. Leer
+    }
+    HAL_ADC_Stop(&hadc1);                                          // 4. Detener
+
+    sprintf(buffer, "ADC: %lu\r\n", ADC_VAL);                      // 5. Mostrar
+    HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), UART_TIMEOUT);
+
+    HAL_Delay(SAMPLE_DELAY);
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+```
+
+### Explicación del Polling
+
+`hadc1` es la variable que representa al ADC1. La crea STM32CubeMX y se pasa con `&` a todas las funciones.
+
+1. **`HAL_ADC_Start`** inicia una conversión.
+2. **`HAL_ADC_PollForConversion`** espera a que termine. Devuelve `HAL_OK` si todo fue bien. Si pasan 1000 ms sin que acabe, abandona la espera. En la práctica tarda unos microsegundos.
+3. **`HAL_ADC_GetValue`** devuelve el resultado, de 0 a 4095.
+4. **`HAL_ADC_Stop`** apaga el ADC hasta la próxima medida, lo que ahorra energía.
+5. **`sprintf`** convierte el número en texto y **`HAL_UART_Transmit`** lo envía. `%lu` es el formato para una variable `uint32_t`.
+
+### Resultado con Polling
+
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) y abra una terminal serie a **115200 baudios, 8N1**. Al girar el potenciómetro, el valor cambia entre 0 y 4095:
 
 ![ResultadoPolling](/PerifericosBasicos/ADC/images/ResultPolling.png)
 
-#### Explicación del Funcionamiento de la Lógica dentro del `while`
-Dentro del bucle principal while(1), se ejecuta continuamente el proceso de conversión analógico-digital (ADC) mediante el modo Polling. A continuación, se detalla cada paso de la lógica implementada:
+Es normal que las últimas cifras varíen aunque no lo toque: siempre hay algo de ruido eléctrico.
 
-##### 1. Inicio de la Conversión ADC
+---
+
+## Ejemplo 2: Interrupción
+
+**Objetivo**: recibir un **aviso** cuando la medida esté lista, en lugar de esperarla.
+
+### Configuración para Interrupción
+
+A partir de la [configuración común](#preparación-del-proyecto), en `Analog` > `ADC1`:
+
+1. En `Parameter Settings`, cambie `Continuous Conversion Mode` a **Enabled**.
+
+   ![Interrupt](/PerifericosBasicos/ADC/images/ConfInterrupt.png)
+
+2. En `NVIC Settings`, habilite `ADC1 and ADC2 global interrupts` ✅.
+
+   ![NVIC](/PerifericosBasicos/ADC/images/NVICInterrupt.png)
+
+3. Vuelva a generar el código.
+
+### Código con Interrupción
+
+Los `#include` y las variables son los del ejemplo 1. Cambia lo siguiente:
+
 ```C
-HAL_ADC_Start(&hadc1);
+  /* USER CODE BEGIN 2 */
+  HAL_ADC_Start_IT(&hadc1);   // Se inicia una sola vez
+  /* USER CODE END 2 */
+
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
 ```
-- **Propósito**: Inicia el proceso de conversión del ADC en el periférico `ADC1`.
-
-- **Funcionamiento**: Esta función prepara al ADC para comenzar una nueva conversión. En este modo, el ADC espera una señal de inicio para realizar la conversión del voltaje analógico presente en el pin configurado (en este caso, el canal IN0).
-
-##### 2. Epera por la Finalización de la conversión (Polling)
 
 ```C
-if(HAL_ADC_PollForConversion(&hadc1, 1000) == HAL_OK)
-{
-  ...
-}
-```
-- **Propósito**: Espera activamente a que la conversión ADC finalice.
-- **Parámetros**:
-  - `&hadc1`: Referencia al manejador del ADC.
-  - `1000`: Tiempo máximo de espera en milisegundos antes de timeout.
-
-- **Funcionamiento**:
-  - Esta función es **bloqueante**, lo que significa que el microcontrolador permanece en este punto hasta que la conversión termine o se alcance el tiempo máximo de espera.
-  - Si la conversión se completa dentro del tiempo especificado, la función retorna `HAL_OK` y el programa continúa.
-
-##### 3. Lectura del Valor Digital Convertido
-```C
-ADC_VAL = HAL_ADC_GetValue(&hadc1);
-```
-- **Propósito**: Lee el resultado de la conversión ADC.
-- **Funcionamiento**:
-  - Una vez finalizada la conversión, el valor digital resultante (de 12 bits en el STM32F103) se almacena en el registro de datos del ADC.
-  - `HAL_ADC_GetValue()` recupera este valor y lo guarda en la variable ADC_VAL.
-
-##### 4. Detención del ADC
-```C
-HAL_ADC_Stop(&hadc1);
-```
-- **Propósito**: Detiene el periférico ADC.
-- **Funcionamiento**:
-  - Aunque en este ejemplo el ADC se reinicia en cada iteración, detenerlo después de cada conversión puede ahorrar energía en aplicaciones donde no se requieren conversiones continuas.
-
-## Interrupción
-
-En el modo **Interrupción**, el ADC notifica al CPU únicamente cuando se completa una conversión.  
-Esto elimina la necesidad de realizar sondeos constantes (*polling*) y permite que el CPU se concentre en otras tareas hasta que se active la interrupción.  
-Es una opción adecuada cuando el muestreo es ocasional o cuando se busca optimizar el tiempo de procesamiento en comparación con el método bloqueante.
-
-### Configuración del Proyecto en STM32CubeIDE
-
-#### 1. Crear un Nuevo Proyecto
-
-Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el microcontrolador `STM32F411CEU6`, incluyendo la configuración del reloj.
-
-#### 2. Configuración de Pines
-
-Para la configuración del pin, acceda a:  
-`Pinout & Configuration` → `Analog` → `ADC1` → **Habilitar canal 0** (`IN0`).
-
-**ADCs Common Settings**
-- `Mode`: Independent Mode  
-
-**ADC Settings**
-- `Data Alignment`: Right alignment  
-- `Scan Conversion Mode`: Disable  
-- `Continuous Conversion Mode`: Enabled  
-- `Discontinuous Conversion Mode`: Disable  
-
-A continuación, diríjase al menú superior y configure:
-
-**NVIC Settings**
-- `ADC1 and ADC2 Global Interrupt`: Enabled  
-
-![Interrupt](/PerifericosBasicos/ADC/images/ConfInterrupt.png)
-
-![NVIC](/PerifericosBasicos/ADC/images/NVICInterrupt.png)
-
-La visualización de los datos se realizará mediante **UART**, por lo que la configuración deberá ser la misma que en el modo *Polling*.
-
-#### 3. Generar el Código
-
-Haga clic en el icono de la **llave amarilla** para generar el código base.  
-![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
-
-### Implementación de Recepción de Datos
-
-```C
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
-#include "stdio.h"
-#include "string.h"
-/* USER CODE END Includes */
-
-/* USER CODE BEGIN PV */
-uint32_t ADC_VAL;
-char buffer[15];
-/* USER CODE END PV */
-
+/* USER CODE BEGIN 4 */
 /**
-  * @brief  The application entry point.
-  * @retval int
-  */
-int main(void)
-{
-    /* USER CODE BEGIN 2 */
-    HAL_ADC_Start_IT(&hadc1);
-    /* USER CODE END 2 */
-    
-    /* Infinite loop */
-    /* USER CODE BEGIN WHILE */
-    while(1)
-    {
-        /* USER CODE END WHILE */
-
-        /* USER CODE BEGIN 3 */
-    }
-    /* USER CODE END 3 */
-}
-
-/**
-  * @brief  Callback de finalización de conversión del ADC.
-  * @param  hadc: puntero al manejador del ADC.
-  * @retval None
+  * @brief  Lo llama la HAL cada vez que el ADC termina una conversión.
   */
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
   ADC_VAL = HAL_ADC_GetValue(&hadc1);
 
   sprintf(buffer, "ADC: %lu\r\n", ADC_VAL);
-
   HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 100);
 }
-```
-
-Dentro del **callback**, se lee el valor convertido utilizando la función `HAL_ADC_GetValue()`, la cual devuelve el valor obtenido por el ADC según la resolución configurada previamente.
-
-Una vez completada la conversión, los datos quedan almacenados en la variable `ADC_VAL`, y posteriormente son enviados mediante la interfaz UART para su visualización.
-
-Dado que el ADC se encuentra configurado con una resolución de 12 bits, el valor máximo posible será:
-
-$2^{12} = 4095$
-
-En el caso de un ADC con una resolución mayor, por ejemplo de 16 bits, el valor máximo alcanzaría:
-
-$2^{16} = 65,536$
-
-## DMA
-
-En el modo **DMA (Direct Memory Access)**, el ADC envía los datos convertidos directamente a la memoria sin intervención del CPU.  
-Esto permite realizar transferencias de datos continuas con una sobrecarga mínima, ya que el CPU puede encargarse de otras tareas mientras el DMA gestiona el movimiento de datos en segundo plano.
-
-### Configuración del Proyecto en STM32CubeIDE
-
-#### 1. Crear un Nuevo Proyecto
-Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj.
-
-#### 2. Configuración de Pines
-
-Para la configuración del pin, acceda a:  
-`Pinout & Configuration` → `Analog` → `ADC1` → **Habilitar canal 0** (`IN0`).
-
-**ADCs Common Settings**
-- `Mode`: Independent Mode  
-
-**ADC Settings**
-- `Data Alignment`: Right alignment  
-- `Scan Conversion Mode`: Disable  
-- `Continuous Conversion Mode`: Enabled  
-- `Discontinuous Conversion Mode`: Disable  
-
-A continuación, diríjase al menú superior:
-
-![DMA](/PerifericosBasicos/ADC/images/ConfDMA.png)
-
-Como se observa en la imagen anterior, es necesario habilitar el `Continous Conversion Mode`.  
-Esto garantiza que cada conversión inicie inmediatamente después de finalizar la anterior, permitiendo que el proceso se ejecute de forma ininterrumpida y la interrupción se active con una frecuencia constante.  
-Para un solo canal, este método asegura que el mismo canal se convierta de manera continua.
-
-![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
-
-Luego, acceda a la sección **DMA Settings** y agregue una solicitud para el ADC.  
-Configure el modo en **Circular** para que el DMA se reactive automáticamente después de cada transferencia.  
-Si se selecciona el modo **Normal**, el DMA se detendrá tras una sola transferencia y será necesario reiniciarlo manualmente.
-
-A diferencia del microcontrolador `STM32F103`, el `STM32F446` incluye la opción **DMA Continuous Request**, que permite mantener la solicitud de transferencia activa entre conversiones.
-
-La diferencia entre ambos microcontroladores se resume en la siguiente tabla:
-
-| Parámetro | **STM32F103** | **STM32F446** |
-|------------|---------------|---------------|
-| `Mode` | Independent Mode | Independent Mode |
-| `Clock Prescaler` | X | PCLK2 divided by 6 |
-| `Resolution` | X | 12 Bits |
-| `Data Alignment` | Right Alignment | Right Alignment |
-| `Scan Conversion Mode` | Disable | Disable |
-| `Continuous Conversion Mode` | Enabled | Enabled |
-| `Discontinuous Conversion Mode` | Disable | Disable |
-| `DMA Continuous Request` | X | Enabled |
-| `End Of Conversion Selection` | X | EOC flag at the end of single channel conversion |
-
-La visualización de los datos se realizará nuevamente mediante **UART**, por lo que la configuración será idéntica a la utilizada en el modo *Polling*.
-
-#### 3. Generar el Código
-
-Haga clic en el icono de la **llave amarilla** para generar el código base.  
-![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
-
-### Implementación de Recepción de Datos
-
-```C
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
-#include "stdio.h"
-#include "string.h"
-/* USER CODE END Includes */
-
-/* USER CODE BEGIN PV */
-uint16_t ADC_VAL;
-
-char buffer[15];
-/* USER CODE END PV */
-
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
-int main(void)
-{
-    /* USER CODE BEGIN 2 */
-    HAL_ADC_Start_DMA(&hadc1, (uint32_t*)ADC_VAL, 1);
-    /* USER CODE END 2 */
-    
-    /* Infinite loop */
-    /* USER CODE BEGIN WHILE */
-    while(1)
-    {
-        /* USER CODE END WHILE */
-
-        /* USER CODE BEGIN 3 */
-    }
-    /* USER CODE END 3 */
-}
-
-/* USER CODE BEGIN 4 */
-/**
-  * @brief  Callback que se ejecuta cuando se completa una conversión del ADC mediante DMA.
-  * @param  hadc: puntero al manejador del ADC.
-  * @retval None
-  */
-void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
-{
-    sprintf(buffer, "ADC: %u\r\n", ADC_VAL);
-    HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 100);
-}
 /* USER CODE END 4 */
-
 ```
-#### Explicación detallada
 
-1. Inicialización del **DMA** con el **ADC**
-   
-    La función:
-    ```C
-    HAL_ADC_Start_DMA(&hadc1, (uint32_t*)ADC_VAL, 1);
-    ```
-    inicia el ADC en modo DMA, indicando que los datos convertidos se almacenarán en la dirección de memoria correspondiente a ADC_VAL.
+### Explicación de la Interrupción
 
-    El tercer parámetro (1) especifica la cantidad de muestras que se transferirán en cada ciclo.
+- **`HAL_ADC_Start_IT`** inicia el ADC y regresa de inmediato. Como el modo es continuo, basta con llamarla una vez.
+- **`HAL_ADC_ConvCpltCallback`** es un *callback*: usted lo escribe, pero lo llama la HAL cuando hay una medida nueva. El nombre debe ser exactamente ese.
+- El `while (1)` está vacío: todo ocurre en el *callback*.
 
-2. Tipo de dato y conversión de puntero.
-   
-    Se define `ADC_VAL` como una variable de 16 bits, ya que la resolución configurada del ADC es de 12 bits (`ADC_RESOLUTION_12B`).
-
-    Sin embargo, la función `HAL_ADC_Start_DMA()` requiere un puntero a una variable de 32 bits (uint32_t*), por lo que se realiza un cast de tipo:
-    ```C
-    (uint32_t*)ADC_VAL
-    ```
-    Esto garantiza compatibilidad con la firma de la función sin alterar el valor real del dato.
-
-3. Callback de conversión completa
-
-    Cuando el DMA transfiere exitosamente un valor desde el ADC, se ejecuta automáticamente la función de callback:
-
-    ```C
-    void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
-    ```
-
-    Dentro de esta función, el valor almacenado en `ADC_VAL` se formatea en texto y se transmite por UART para su visualización.
-
-    Es importante destacar que, dado que la transferencia es gestionada por hardware, esta función no bloquea la ejecución del programa.
-
-Definimos `ADC_VAL` cómo una variable de 16-bits y lo casteamos cómo una variable de 32 bits, ya que la función` HAL_ADC_Start_DMA` espera un puntero a uint32_t* en su firma, pero cuando el ADC está configurado con resolución de 12 bits (`ADC_RESOLUTION_12B`), los valores reales que genera son de 16 bits.
-
-## Interrupción vs DMA
-
-La elección entre los modos **Interrupción** y **DMA (Direct Memory Access)** depende principalmente de la frecuencia de muestreo requerida y del nivel de carga permitido sobre el CPU.
-
-- Utilice el **modo de interrupción** cuando las conversiones sean esporádicas, el número de canales sea reducido y la carga del procesador no represente un problema.  
-- Utilice el **modo DMA** cuando se requiera capturar datos de manera continua o procesar grandes volúmenes de información con alta eficiencia, reduciendo al mínimo la intervención del CPU.
-
-| Característica | **Interrupt Mode** | **DMA Mode** |
-|----------------|--------------------|---------------|
-| **Participación del CPU** | El CPU maneja cada conversión mediante la rutina de servicio de interrupción (*ISR*) | El CPU permanece libre; el DMA transfiere los datos directamente a memoria |
-| **Eficiencia** | Moderada. Adecuada para pocas conversiones | Alta. Ideal para conversiones continuas o de gran volumen |
-| **Complejidad de implementación** | Sencillo de configurar | Más complejo, requiere definir canales y buffers de DMA |
-| **Latencia** | Ligero retraso debido al manejo de la interrupción | Muy baja, ya que las transferencias se realizan por hardware |
-| **Mejor caso de uso** | Muestreos ocasionales o de baja frecuencia | Muestreos rápidos o procesamiento intensivo de datos |
-
-En resumen, el **modo de interrupción** es apropiado para tareas simples o de baja frecuencia, mientras que el **modo DMA** es la opción recomendada para sistemas embebidos que requieren un flujo constante de datos analógicos con mínima carga sobre el procesador.
-
-
-## ADC Multicanal DMA Circular
-
-En el modo **ADC multicanal**, se recomienda el uso del **DMA en modo circular**, ya que este permite realizar múltiples conversiones consecutivas sin intervención del CPU.  
-El DMA reinicia automáticamente el proceso una vez completada la transferencia de todos los canales configurados, reduciendo significativamente la carga de procesamiento y permitiendo una adquisición continua y eficiente de datos.
+>[!Warning]
+> Este ejemplo transmite por UART **dentro** de la interrupción para que el código sea corto. No lo haga en un programa real. El ADC termina una conversión cada pocos microsegundos y enviar el texto tarda casi 1 ms, así que la CPU pasa casi todo el tiempo en la interrupción y al `while (1)` no le queda tiempo para otras tareas. Lo correcto es que el *callback* sólo active una bandera, como en el [ejemplo 3](#ejemplo-3-dma).
 
 ---
 
-### Configuración del Proyecto en STM32CubeIDE
+## Ejemplo 3: DMA
 
-#### 1. Crear un Nuevo Proyecto
+**Objetivo**: que las medidas lleguen solas a una variable y mostrar también los voltios.
 
-Siga los pasos descritos en el tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el microcontrolador `STM32F411CEU6`, incluyendo la configuración del reloj.
+El **DMA** (*Direct Memory Access*) es un circuito que copia datos entre un periférico y la memoria **sin usar la CPU**. Aquí copia cada resultado del ADC a la variable `ADC_VAL` y avisa al terminar.
 
-#### 2. Configuración de Pines
-Para configurar los pines correspondientes a los canales del ADC, acceda a:  
-`Pinout & Configuration` → `Analog` → `ADC1` → **Habilitar canal 0** (`IN0`), **Habilitar canal 1** (`IN1`) y **Habilitar canal 2** (`IN2`).
- 
-**ADCs Common Settings**
-- `Mode`: Independent Mode
+### Configuración para DMA
 
-**ADC Settings**
-- `Data Alignment`: Right alignment
-- `Scan Conversion Mode`: Enabled 
-- `Continous Conversion Mode`: Enabled
-- `Discontinous Conversion Mode`: Disable
+A partir de la [configuración común](#preparación-del-proyecto), en `Analog` > `ADC1`:
 
-**ADC Regular ConversionMode**
-- `Enable Regular Conversions`: Enabled
-- `Number of Conversion`: 3
-- `External Trigger Conversion Source`: Regular Conversion launched by Software
-- `Rank 1`: 1
-  - `Channel`: Channel 0
-  - `Sampling Time`: 55.5 Cycles
-- `Rank 2`: 1
-  - `Channel`: Channel 0
-  - `Sampling Time`: 55.5 Cycles
-- `Rank 3`: 1
-  - `Channel`: Channel 0
-  - `Sampling Time`: 55.5 Cycles
+1. En `Parameter Settings`, cambie `Continuous Conversion Mode` a **Enabled**.
 
----
+   ![DMA](/PerifericosBasicos/ADC/images/ConfDMA.png)
 
-Al habilitar el **Scan Conversion Mode**, el ADC recorrerá automáticamente los canales en el orden definido (Rank 1 → Rank 2 → Rank 3).  
-El **Continuous Conversion Mode** garantiza que, al finalizar la última conversión, el proceso se reinicie de forma automática, permitiendo una lectura cíclica sin intervención manual.
+2. En `DMA Settings`, pulse `Add`, elija `ADC1` y ajuste:
 
-![DMA](/PerifericosBasicos/ADC/images/ConfDMAMultichannel.png)
+   | Parámetro | Valor | Por qué |
+   | --- | --- | --- |
+   | `Mode` | **Circular** | Al terminar vuelve a empezar solo. Con `Normal` se detendría tras la primera medida |
+   | `Increment Address` | Sólo `Memory` | Siempre se lee del ADC, pero se escribe en posiciones consecutivas |
+   | `Data Width` | Half Word | 16 bits, donde cabe un resultado de 12 |
 
----
+   ![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
 
-### Configuración del DMA
+3. Para mostrar decimales con `%.2f`, vaya a `Project` > `Properties` > `C/C++ Build` > `Settings` > `MCU/MPU Settings` y marque `Use float with printf from newlib-nano`.
+4. Vuelva a generar el código.
 
-A continuación, diríjase a la sección **DMA Settings** y agregue una solicitud para el ADC.  
-Configure el modo en **Circular** para que el DMA se reactive automáticamente después de cada secuencia de conversiones.  
-Si se selecciona el modo **Normal**, el DMA se detendrá al finalizar la transferencia y deberá reiniciarse manualmente.
+La interrupción del DMA se habilita sola; no hay que tocar el NVIC.
 
-![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
+### Código con DMA
 
-A diferencia del microcontrolador `STM32F103`, el `STM32F446` permite habilitar la opción **DMA Continuous Request**, la cual mantiene activa la comunicación entre el ADC y el DMA, asegurando un flujo continuo de datos.
-
-La diferencia entre ambos microcontroladores se muestra a continuación:
-
-| Parametro | **STM32F103** | **STM32F446** |
-|-----------|-------------|-------------|
-| `Mode` | Independent Mode | Independent Mode |
-| `Clock Prescaler` | X | PCLK2 divided by 6 |
-| `Resolution` | X | 12 Bits |
-| `Data Aligmen`t | Right Aligment | Right Aligment |
-| `Scan Conversion Mode` | Enabled | Enabled |
-| `Continous Conversion Mode` | Enabled | Enabled |
-| `Discontinous Conversion Mode` | Disable | Disable |
-| `DMA Continous Request` | X | Enabled |
-| `End Of Conversion Selection` | X | EOC flag the end of all conversion |
-
-Al igual que en los modos anteriores, la visualización de los resultados se realiza mediante **UART**, por lo que debe configurarse de la misma forma que en el modo *Polling*.
-
-#### 3. Generar el Código
-
-Haga clic en el icono de la **llave amarilla** para generar el código base.  
-![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
-
----
-
-### Implementación de Recepción de Datos
 ```C
-/* Private includes ----------------------------------------------------------*/
-/* USER CODE BEGIN Includes */
-#include "stdio.h"
-#include "string.h"
-/* USER CODE END Includes */
+/* USER CODE BEGIN PD */
+#define BUFFER_SIZE        20    // Tamaño del texto que se envía
+#define ADC_BUFFER_SIZE    1     // Cantidad de medidas que copia el DMA
+#define VREF               3.3f  // Tensión de referencia (V)
+#define ADC_RESOLUTION     4095  // Valor máximo del ADC (2^12 - 1)
+#define DISPLAY_DELAY      100   // Pausa entre mensajes (ms)
+/* USER CODE END PD */
 
 /* USER CODE BEGIN PV */
-uint16_t ADC_VAL[3];            // Arreglo para almacenar los valores de los tres canales
-char buffer[55];                // Buffer de texto para transmisión por UART
-volatile uint8_t adc_ready = 0; // Bandera para indicar que los datos están listos
+uint16_t ADC_VAL[ADC_BUFFER_SIZE];   // El DMA escribe aquí
+char buffer[BUFFER_SIZE];
+volatile uint8_t adc_ready = 0;      // Vale 1 cuando hay una medida nueva
 /* USER CODE END PV */
+```
 
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
-int main(void)
-{
-    /* USER CODE BEGIN 2 */
-    HAL_ADC_Start_DMA(&hadc1, (uint32_t*)ADC_VAL, 3); // Inicio del ADC en modo DMA
-    /* USER CODE END 2 */
-    
-    /* Infinite loop */
-    /* USER CODE BEGIN WHILE */
-    while(1)
+```C
+  /* USER CODE BEGIN 2 */
+  HAL_ADC_Start_DMA(&hadc1, (uint32_t *)ADC_VAL, ADC_BUFFER_SIZE);
+  /* USER CODE END 2 */
+
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+    if (adc_ready == 1)
     {
-        if(adc_ready == 1)
-        {
-            adc_ready = 0;
+      adc_ready = 0;   // Bajar la bandera para no repetir la misma medida
 
-            sprintf(buffer, "ADC1: %u\tADC2: %u\tADC3: %u\n\n\r", ADC_VAL[0], ADC_VAL[1], ADC_VAL[2]);
+      float voltage = (ADC_VAL[0] * VREF) / ADC_RESOLUTION;
 
-            HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 1000);
-
-            HAL_Delay(500);
-        }
-        /* USER CODE END WHILE */
-
-        /* USER CODE BEGIN 3 */
+      sprintf(buffer, "ADC: %u (%.2fV)\r\n", ADC_VAL[0], voltage);
+      HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 100);
     }
-    /* USER CODE END 3 */
-}
 
+    HAL_Delay(DISPLAY_DELAY);
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+```
+
+```C
 /* USER CODE BEGIN 4 */
-
 /**
-  * @brief  Callback ejecutado cuando el DMA completa la conversión de todos los canales.
-  * @param  hadc: puntero al manejador del ADC.
-  * @retval None
+  * @brief  Lo llama la HAL cuando el DMA termina de copiar las medidas.
   */
 void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 {
+  if (hadc->Instance == ADC1)
+  {
     adc_ready = 1;
+  }
 }
-
 /* USER CODE END 4 */
 ```
 
-#### Explicación del Funcionamiento
+### Explicación del DMA
 
-1. Secuencia de conversión
-   
-   El ADC recorre automáticamente los tres canales configurados (`IN0`, `IN1`, `IN2`) en el orden definido por sus ranks.
+- **`HAL_ADC_Start_DMA`** recibe el ADC, **dónde** guardar los resultados y **cuántos** copiar antes de avisar.
+- **`(uint32_t *)`** es una conversión de tipo (*cast*). La función exige un puntero a 32 bits, aunque los datos sean de 16. El DMA respeta el `Data Width` configurado, así que no hay problema.
+- **`adc_ready` es una bandera**: el *callback* la pone a 1 y el bucle principal hace el trabajo. Así la interrupción es muy breve.
+- **`volatile`** avisa al compilador de que `adc_ready` cambia desde una interrupción. Sin ello, el bucle podría no ver nunca el cambio.
+- **`hadc->Instance == ADC1`** comprueba qué ADC avisa. Es útil en microcontroladores con varios.
 
-2. Transferencia de datos con DMA
+La terminal muestra, por ejemplo:
 
-    Cada valor digitalizado se almacena en el arreglo ADC_VAL[3] sin intervención del CPU.
-    Gracias al modo Circular, el proceso se repite indefinidamente.
-
-3. Callback de conversión completa:
-
-    Una vez que el DMA transfiere los datos, se activa el callback `HAL_ADC_ConvCpltCallback()`, el cual establece la bandera `adc_ready` para indicar que los datos están listos para su uso o transmisión.
-
-Esta configuración multicanal con DMA en modo circular es ideal para aplicaciones que requieren adquisición simultánea de múltiples señales analógicas, como sensores ambientales, controladores de potencia o sistemas de adquisición de datos embebidos.
-
-#### Nota personal
-Esta configuración es más eficaz para un microcontrolador `STM32F446` que para un `STM32F103`. Revisar proyecto STM32 para más detalles.
-
-## Distribución
-La estructura del repositorio es:
-
-```text
-ADC/
-├── images
-├── README.md
-├── ADC_Polling/
-├── ADC_DMA/
-├── ADC_Interrupt/
-└── ADC_Multicanal/
+```
+ADC: 2048 (1.65V)
 ```
 
-Cada carpeta incluye un proyecto ejemplo creado con **STM32CubeIDE**, listo para su importación.
+>[!Note]
+> Con `ADC_BUFFER_SIZE` igual a 1, el DMA todavía interrumpe después de cada medida. Su ventaja aparece al copiar muchas de una vez: con 100, habría un solo aviso de fin por cada 100 medidas.
+
+---
+
+## Ejemplo 4: Varios Canales con DMA
+
+**Objetivo**: leer tres potenciómetros, en `PA0`, `PA1` y `PA2`.
+
+Al medir varios canales, todos los resultados pasan por el mismo registro del ADC: si no se recogen a tiempo, uno borra al anterior. El DMA los guarda en orden en un arreglo, por lo que es la forma recomendada.
+
+```
+PA0 (IN0) ──> Rank 1 ──> ADC_VAL[0]
+PA1 (IN1) ──> Rank 2 ──> ADC_VAL[1]
+PA2 (IN2) ──> Rank 3 ──> ADC_VAL[2]
+```
+
+El **Rank** es el turno de cada canal.
+
+### Configuración para Varios Canales
+
+A partir de la [configuración común](#preparación-del-proyecto), en `Analog` > `ADC1`:
+
+1. Marque `IN0`, `IN1` e `IN2`.
+2. En `Parameter Settings`:
+
+   | Parámetro | Valor |
+   | --- | --- |
+   | `Number Of Conversion` | **3** |
+   | `Scan Conversion Mode` | Enabled (se activa solo al pedir 3 conversiones) |
+   | `Continuous Conversion Mode` | **Disabled** |
+
+3. Despliegue cada `Rank` y asígnele su canal:
+
+   | Rank | `Channel` | `Sampling Time` |
+   | :---: | --- | --- |
+   | 1 | **Channel 0** | 55.5 Cycles |
+   | 2 | **Channel 1** | 55.5 Cycles |
+   | 3 | **Channel 2** | 55.5 Cycles |
+
+4. En `DMA Settings`, añada `ADC1` en modo **Circular**, igual que en el [ejemplo 3](#configuración-para-dma).
+5. Vuelva a generar el código.
+
+![Configuración de tres canales](/PerifericosBasicos/ADC/images/ConfDMAMultichannel.png)
+
+>[!Note]
+> - En la imagen, `Continuous Conversion Mode` está en `Enabled`; el proyecto del repositorio usa **Disabled** e inicia cada secuencia desde el programa.
+> - El proyecto usa tiempos de muestreo distintos en cada canal (41.5, 55.5 y 71.5 ciclos). No es necesario: sólo muestra que se pueden elegir por separado.
+> - El proyecto no configura el reloj, así que funciona a **8 MHz** con el oscilador interno. No afecta al resultado.
+
+Conecte los tres potenciómetros como en las [conexiones físicas](#6-conexiones-físicas), cada uno con su pata central en `PA0`, `PA1` o `PA2`.
+
+### Código para Varios Canales
+
+```C
+/* USER CODE BEGIN PD */
+#define BUFFER_SIZE        55    // Tamaño del texto que se envía
+#define ADC_BUFFER_SIZE    3     // Una medida por canal
+#define DISPLAY_DELAY      100   // Pausa entre mensajes (ms)
+/* USER CODE END PD */
+
+/* USER CODE BEGIN PV */
+uint16_t ADC_VAL[ADC_BUFFER_SIZE];
+char buffer[BUFFER_SIZE];
+volatile uint8_t adc_ready = 0;
+/* USER CODE END PV */
+```
+
+```C
+  /* USER CODE BEGIN 2 */
+  HAL_ADCEx_Calibration_Start(&hadc1);   // Antes de la primera conversión
+  HAL_ADC_Start_DMA(&hadc1, (uint32_t *)ADC_VAL, ADC_BUFFER_SIZE);
+  /* USER CODE END 2 */
+
+  /* USER CODE BEGIN WHILE */
+  while (1)
+  {
+    HAL_ADC_Start(&hadc1);   // Pedir otra secuencia de 3 conversiones
+
+    if (adc_ready == 1)
+    {
+      adc_ready = 0;
+
+      sprintf(buffer, "ADC1: %u\tADC2: %u\tADC3: %u\n\n\r",
+              ADC_VAL[0], ADC_VAL[1], ADC_VAL[2]);
+      HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), HAL_MAX_DELAY);
+
+      HAL_Delay(DISPLAY_DELAY);
+    }
+    /* USER CODE END WHILE */
+
+    /* USER CODE BEGIN 3 */
+  }
+  /* USER CODE END 3 */
+```
+
+El *callback* `HAL_ADC_ConvCpltCallback` es el mismo del [ejemplo 3](#código-con-dma).
+
+### Explicación de Varios Canales
+
+- **`HAL_ADCEx_Calibration_Start`** corrige un pequeño error propio de cada chip. Se llama una vez, antes de empezar a medir. También puede añadirla a los demás ejemplos.
+- **`ADC_BUFFER_SIZE` vale 3**, igual que `Number Of Conversion`. Si no coinciden, los valores acaban en posiciones equivocadas.
+- **`HAL_ADC_Start`** inicia cada secuencia, porque el modo continuo está deshabilitado. El DMA sigue activo: en modo circular no hay que reiniciarlo.
+- En los textos `ADC1`, `ADC2` y `ADC3`, el número indica el potenciómetro. Los tres se leen con el mismo periférico, el ADC1.
+
+La terminal muestra, por ejemplo:
+
+```
+ADC1: 2048	ADC2: 1024	ADC3: 4095
+```
+
+>[!Tip]
+> El proyecto declara también `adc_history` y `adc_index`, que todavía no usa. Sirven como punto de partida para un filtro que promedie las últimas medidas y reduzca el ruido.
+
+---
+
+## ¿Qué Modo Elegir?
+
+| Característica | Polling | Interrupción | DMA |
+| --- | --- | --- | --- |
+| ¿Detiene el programa? | Sí, mientras mide | No | No |
+| Trabajo de la CPU | Espera cada medida | Atiende cada medida | Atiende cada bloque de medidas |
+| Dificultad | Baja | Media | Alta |
+| Varios canales | Poco práctico | Poco práctico | **Recomendado** |
+| Recomendado para | Aprender, medidas ocasionales | Medidas espaciadas mientras se atienden otras tareas | Muchas medidas seguidas o varios canales |
+
+---
+
+## Para Practicar
+
+1. En el ejemplo 1, muestre también los voltios. Sin decimales de `printf`, calcule milivoltios: `ADC_VAL * 3300 / 4095`.
+2. Encienda el LED de `PC13` cuando la tensión supere 2 V.
+3. Conecte `PA0` directamente a `GND` y después a `3.3V`. ¿Obtiene 0 y 4095?
+4. En el ejemplo 1, sume 16 medidas y divida entre 16. Compare cuánto varían las últimas cifras.
+
+---
+
+## Usar un STM32F4
+
+En la Black Pill (STM32F411) y otros STM32F4, los ejemplos funcionan igual con estos cambios de configuración:
+
+| Aspecto | STM32F103 | STM32F4 |
+| --- | --- | --- |
+| Reloj del ADC | `ADC Prescaler` en `Clock Configuration`, máximo 14 MHz | `Clock Prescaler` en `Parameter Settings`: `PCLK2 divided by 4` |
+| `Resolution` | Fija, 12 bits | Elegir `12 bits` |
+| `Sampling Time` | 55.5 Cycles | 56 Cycles |
+| Interrupción en el NVIC | `ADC1 and ADC2 global interrupts` | `ADC1 global interrupt` |
+| DMA | DMA1 Channel 1 | DMA2 Stream 0 |
+| **`DMA Continuous Requests`** | No existe | **Enabled**, después de añadir el DMA. Sin ella, el DMA se detiene tras la primera vuelta |
+| `HAL_ADCEx_Calibration_Start` | Disponible | No existe: elimine la línea |
+
+>[!Warning]
+> En la Black Pill, `PA0` es también el botón **KEY**, que lo une a GND. Con el potenciómetro conectado, no lo pulse, o use otro canal, como `IN1` (`PA1`).
+
+---
+
+## Solución de Problemas
+
+| Síntoma | Causa probable | Qué revisar |
+| --- | --- | --- |
+| La terminal no muestra nada, o muestra caracteres extraños | Configuración del puerto serie | 115200 baudios, TX/RX cruzados y GND común |
+| El valor cambia al azar y no responde al potenciómetro | `PA0` está al aire | Pata **central** del potenciómetro en `PA0` |
+| Siempre 0 o siempre 4095 | Una pata sin conectar | Los extremos del potenciómetro a 3.3 V y GND |
+| El valor nunca llega a los extremos, o salta mucho | Tiempo de muestreo corto | `Sampling Time` a 55.5 ciclos |
+| Muestra una sola medida y se detiene | DMA en modo `Normal`, o falta `DMA Continuous Requests` en un STM32F4 | `Mode` en `Circular`; [Usar un STM32F4](#usar-un-stm32f4) |
+| Muestra `ADC: 2048 (V)`, sin el número | `printf` sin soporte de decimales | Paso 3 de la [configuración para DMA](#configuración-para-dma) |
+| Los tres canales muestran el mismo valor | Todos los `Rank` tienen el mismo canal | `Channel 0`, `1` y `2` en los ranks 1, 2 y 3 |
+
+---
+
+## Consideraciones Importantes
+
+- **Nunca supere los 3.3 V** en una entrada del ADC. Para medir una tensión mayor, redúzcala con un divisor de dos resistencias.
+- **No use cables largos** ni los pase junto a motores: añaden ruido.
+- **Promediar varias medidas** es la forma más sencilla de reducir el ruido.
+- **No procese datos dentro del *callback*.** Active una bandera y haga el trabajo en el bucle principal.
+
+---
+
+## Estructura del Directorio
+
+```
+ADC/
+├── README.md
+├── images/
+├── ADC_Polling/             # Ejemplo 1: un canal, esperando cada conversión
+├── ADC_Interrupt/           # Ejemplo 2: un canal, con interrupción
+├── ADC_DMA/                 # Ejemplo 3: un canal con DMA, en voltios
+└── ADC_DMA_Multichannel/    # Ejemplo 4: tres canales con DMA
+```
+
+Cada carpeta incluye un proyecto creado con **STM32CubeIDE**, listo para su [importación](/PerifericosBasicos/README.md#importar-un-proyecto).
+
+**Siguiente paso**: [ServomotorPotentiometer](/PerifericosBasicos/ServomotorPotentiometer/README.md) usa el ADC para mover un servomotor.
 
 ---
 
 ## Licencia
 
 Este proyecto se distribuye bajo la licencia MIT. Consulte el archivo [LICENSE](/LICENSE.md) para más detalles.
-
