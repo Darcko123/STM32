@@ -207,6 +207,9 @@ uint16_t map(uint16_t x, uint16_t in_min, uint16_t in_max, uint16_t out_min, uin
 /* USER CODE BEGIN 4 */
 void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle)
 {
+  // Un pulso fuera de rango fuerza el servo contra su tope
+  if (angle > 180) angle = 180;
+
   // Duración del pulso, en cuentas de 2 µs: 250 (0.5 ms) para 0° y 1250 (2.5 ms) para 180°
   uint16_t pulse = (uint16_t)(5.56 * angle + 250);
 
@@ -271,7 +274,7 @@ Siga un valor de principio a fin, con el potenciómetro a la mitad:
 ## Consideraciones Importantes
 
 - **No fuerce los extremos.** Muchos servos no llegan a los 180° completos. Si zumba o se calienta, reduzca el rango.
-- **`set_servo_angle` no limita el ángulo** en este proyecto. Con `map` nunca pasa de 180, pero, si la usa con otros valores, añada la comprobación que se muestra en la [guía de PWM](/PerifericosBasicos/PWM/README.md#código-de-pwm_servo).
+- **`set_servo_angle` limita el ángulo a 180°.** Con `map` nunca se supera, pero la comprobación protege el servo si llama a la función con otros valores.
 
 ---
 
