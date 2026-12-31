@@ -149,7 +149,8 @@ int main(void)
    * @param (uint32_t *)ADC_VAL: Dirección de memoria destino
    *        - Se hace cast a uint32_t* aunque ADC_VAL es uint16_t[]
    *        - Esto es seguro porque la HAL maneja correctamente el tamaño
-   * @param 1: Número de conversiones a transferir antes de generar interrupción
+   * @param ADC_BUFFER_SIZE: Número de conversiones a transferir (1) antes de
+   *        llamar a HAL_ADC_ConvCpltCallback()
    *
    */
   HAL_ADC_Start_DMA(&hadc1, (uint32_t *)ADC_VAL, ADC_BUFFER_SIZE);

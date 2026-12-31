@@ -56,7 +56,7 @@
 // Configuración del tiempo de debounce (en milisegundos)
 #define DEBOUNCE_TIME       50      // Tiempo mínimo entre lecturas de teclas
 #define KEY_REPEAT_TIME     200     // Tiempo antes de permitir la repetición de la misma tecla
-#define KEY_RELEASE_TIME    500     // Tiempo de espera antes de borrar la última tecla
+#define KEY_RELEASE_TIME    500     // Tiempo sin pulsaciones antes de olvidar la última tecla
 #define KEY_DISPLAY_TIME    2000    // Tiempo que la tecla permanece visible en la terminal
 
 // Limpia la línea actual de la terminal y escribe el prompt
@@ -291,7 +291,7 @@ static void MX_GPIO_Init(void)
  *          1. Configura todas las filas en HIGH
  *          2. Para cada fila
  *            a) Configura la fila actual en LOW
- *            b) Lee tolas las columnas
+ *            b) Lee todas las columnas
  *            c) Si la columna es LOW, la tecla presionada es [fila][columna]
  *            d) Restaura las filas en HIGH
  *          3. Implementa la eliminación de rebotes y la prevención de repetición
@@ -307,12 +307,12 @@ static void MX_GPIO_Init(void)
  */
 char Read_Keypad(void)
 {
-  // Keypad character mapping
+  // Carácter de cada tecla: keyMap[fila][columna]
 	char keyMap[4][4] =
 	{
 		{'1', '2', '3', 'A'}, // Fila 1
 		{'4', '5', '6', 'B'}, // Fila 2
-		{'7', '8', '9', 'C'}, // FIla 3
+		{'7', '8', '9', 'C'}, // Fila 3
 		{'*', '0', '#', 'D'}  // Fila 4
 	};
 
@@ -324,7 +324,7 @@ char Read_Keypad(void)
     R4_GPIO_Port
   };
 
-  // Definiciones de pines GPIO paracada fila
+  // Definiciones de pines GPIO para cada fila
 	uint16_t rowPins[4] = {
     R1_Pin, 
     R2_Pin, 
@@ -340,7 +340,7 @@ char Read_Keypad(void)
     C4_GPIO_Port
   };
 
-  // Definiciones de pines GPIO paracada columna
+  // Definiciones de pines GPIO para cada columna
 	uint16_t colPins[4] = {
     C1_Pin, 
     C2_Pin, 
@@ -358,8 +358,8 @@ char Read_Keypad(void)
 		return 0;  // No leer si no ha pasado el tiempo de debounce
 	}
 
-  // INICIALIZACIÓN: Configura todos las filas en HIGH antes de escanear
-  // Esto asegura empezar en un estadi conocido
+  // INICIALIZACIÓN: Configura todas las filas en HIGH antes de escanear
+  // Esto asegura empezar en un estado conocido
 	for(int i = 0; i < 4; i++)
 	{
 		HAL_GPIO_WritePin(rowPorts[i], rowPins[i], GPIO_PIN_SET);
