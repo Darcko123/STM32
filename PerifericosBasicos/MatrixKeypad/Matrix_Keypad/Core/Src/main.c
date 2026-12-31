@@ -13,7 +13,8 @@
   * - Borrado de la pantalla del terminal entre pulsaciones de teclas
   * 
   * Configuración de hardware:
-  * - Filas (R1-R4): Pines de salida configurados como push-pull
+  * - Filas (R1-R4): Pines de salida configurados como open-drain (evita cortocircuitos
+  *   entre filas al pulsar dos teclas de la misma columna)
   * - Columnas (C1-C4): Pines de entrada con resistencias pull-up
   * - UART1: 115200 baudios, configuración 8N1
   * 
@@ -274,7 +275,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pins : R4_Pin R3_Pin R2_Pin R1_Pin */
   GPIO_InitStruct.Pin = R4_Pin|R3_Pin|R2_Pin|R1_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -302,6 +303,7 @@ static void MX_GPIO_Init(void)
  *          - Cuando se pulsa una tecla, conecta la fila con la columna
  *          - El LOW de la fila se propaga a la columna
  *          - Esto crea una lectura LOW en el pin de la columna     
+ *          - Las filas son open-drain: en HIGH el pin queda libre, no conectado a 3.3 V
  * 
  * @retval char: carácter ASCII de la tecla presionada, o 0 si no se presionó ninguna tecla
  */

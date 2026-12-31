@@ -66,7 +66,7 @@ Cada tecla está en el cruce de una fila y una columna. Al pulsarla, **une eléc
 
 Los nombres vienen del inglés: `R` de *row* (fila) y `C` de *column* (columna).
 
-- Las **filas** son **salidas** del STM32.
+- Las **filas** son **salidas** del STM32 de tipo ***open-drain***: sólo pueden poner la fila en bajo o dejarla **libre**, sin conectarla a 3.3 V. Cuando el código escribe un nivel alto en una fila, la deja libre.
 - Las **columnas** son **entradas** con resistencia **pull-up**: valen 1 mientras no se pulse nada.
 
 ### El Escaneo por Filas
@@ -126,6 +126,11 @@ En `Pinout & Configuration`, haga clic en cada pin y seleccione su modo. Despué
 Después, en `System Core` > `GPIO`, seleccione cada una de las **cuatro entradas** y cambie `GPIO Pull-up/Pull-down` a **Pull-up**:
 
 ![Pullup_Pines](/PerifericosBasicos/MatrixKeypad/images/PullUpPines.png)
+
+Por último, seleccione cada una de las **cuatro salidas** (`PA4` a `PA7`) y cambie `GPIO mode` a **Output Open Drain**. La imagen anterior es previa a este cambio y todavía muestra `Output Push Pull`.
+
+>[!Warning]
+> No omita este paso. Con `Output Push Pull`, pulsar dos teclas de la misma columna provoca un cortocircuito entre dos pines ([explicación](#consideraciones-importantes)).
 
 ### 3. Configuración del USART1
 Configure el `USART1` en modo `Asynchronous` a 115200 baudios, tal como se describe en la [guía de UART](/PerifericosBasicos/UART/README.md#2-configuración-del-usart1).
@@ -254,7 +259,7 @@ Es la que hace el [escaneo](#el-escaneo-por-filas). Primero define la tabla de t
   /* ... y lo mismo para rowPorts, colPorts y colPins */
 ```
 
-Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una versión **resumida** del recorrido, para entenderlo; no la copie, porque le faltan partes. Antes de empezar, la función pone todas las filas en alto:
+Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una versión **resumida** del recorrido, para entenderlo; no la copie, porque le faltan partes. Antes de empezar, la función pone todas las filas en alto, es decir, las deja libres:
 
 ```C
   // 1. Tras una tecla aceptada, no leer durante 50 ms (anti-rebote)
@@ -295,7 +300,7 @@ Al final, si pasaron más de 500 ms desde la última tecla aceptada (`KEY_RELEAS
 
 ## Resultado
 
-[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) y abra una terminal serie a **115200 baudios, 8N1**. Pulse las teclas **de una en una**: dos de la misma columna a la vez provocan un cortocircuito entre dos pines ([explicación](#consideraciones-importantes)). Al pulsar una tecla verá:
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) y abra una terminal serie a **115200 baudios, 8N1**. Al pulsar una tecla verá:
 
 ![Resultado](/PerifericosBasicos/MatrixKeypad/images/Result.png)
 
@@ -328,9 +333,9 @@ A los 2 segundos la tecla se borra y queda sólo `KEY = `, a la espera de la sig
 ## Consideraciones Importantes
 
 >[!Warning]
-> **No pulse dos teclas de la misma columna a la vez.** Las dos filas quedarían unidas, una en alto y otra en bajo, lo que es un cortocircuito entre dos salidas mientras dura el escaneo de esas filas. En un producto real se evita configurando las filas como `Output Open Drain` o con un diodo por tecla.
+> **Las filas deben ser `Output Open Drain`.** Dos teclas pulsadas en la misma columna unen sus dos filas. Con salidas *push-pull*, una estaría a 3.3 V y la otra a 0 V: un cortocircuito que puede dañar los pines. Con *open-drain*, la fila que no se está leyendo queda libre y no hay conflicto.
 
-- **Sólo se detecta una tecla a la vez**: la primera que encuentra el escaneo.
+- **Está pensado para pulsar una tecla a la vez.** Con dos, la terminal alterna entre ambas. Con tres que formen las esquinas de un rectángulo, también aparece la cuarta sin haberla pulsado; se evita con un diodo por tecla.
 - **El escaneo es bloqueante.** Cada fila espera al menos 1 ms, así que recorrer el teclado tarda entre 4 y 8 ms.
 - **Funciona con otros tamaños.** Para un teclado 4x3, reduzca las columnas de los arreglos y del `for`.
 
