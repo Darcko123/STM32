@@ -1,246 +1,189 @@
-# Interrupción por Timer
+# Interrupción por Timer en STM32
 
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![TIM](https://img.shields.io/badge/Protocol-TIM-yellow)](https://es.wikipedia.org/wiki/Temporizador)
+[![TIM](https://img.shields.io/badge/Peripheral-TIM-orange)](https://es.wikipedia.org/wiki/Temporizador)
 
-## Tabla de contenidos
-- [Interrupción por Timer](#interrupción-por-timer)
-  - [Tabla de contenidos](#tabla-de-contenidos)
-  - [Descripción](#descripción)
-  - [Características Principales](#características-principales)
+Guía para ejecutar código **cada cierto tiempo** con un timer del **STM32**, sin detener el programa. Tres LEDs parpadean a la vez, cada uno a su ritmo, con el bucle principal vacío.
+
+---
+
+## Índice
+
+- [Interrupción por Timer en STM32](#interrupción-por-timer-en-stm32)
+  - [Índice](#índice)
+  - [Descripción General](#descripción-general)
+  - [Conceptos Básicos](#conceptos-básicos)
+    - [¿Qué es un Timer?](#qué-es-un-timer)
+    - [`Prescaler` y `Counter Period`](#prescaler-y-counter-period)
+    - [¿Por Qué se Resta 1?](#por-qué-se-resta-1)
   - [Componentes Requeridos](#componentes-requeridos)
-  - [Configuración del Proyecto en STM32CubeIDE](#configuración-del-proyecto-en-stm32cubeide)
+  - [Preparación del Proyecto](#preparación-del-proyecto)
     - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto)
-    - [2. Configuración de los Timers](#2-configuración-de-los-timers)
-    - [3. Cálculo de los Parámetros del Timer](#3-cálculo-de-los-parámetros-del-timer)
-      - [a) Determinación de la Frecuencia de Interrupción](#a-determinación-de-la-frecuencia-de-interrupción)
-      - [b) Fuente de Reloj (Clock Source)](#b-fuente-de-reloj-clock-source)
-      - [c) Procedimiento de Cálculo](#c-procedimiento-de-cálculo)
-      - [d) Ejemplo alternativo (STM32F103)](#d-ejemplo-alternativo-stm32f103)
-      - [e) Configuración Final](#e-configuración-final)
-    - [4. Configuración de Pines](#4-configuración-de-pines)
-    - [5. Generar el Código](#5-generar-el-código)
-    - [6. Conexiones Físicas](#6-conexiones-físicas)
-  - [Implementación de Interrupción](#implementación-de-interrupción)
-    - [Parámetros de `HAL_TIM_Base_Start_IT()`:](#parámetros-de-hal_tim_base_start_it)
-    - [Callback: `HAL_TIM_PeriodElapsedCallback()`](#callback-hal_tim_periodelapsedcallback)
+    - [2. Comprobar el Reloj de los Timers](#2-comprobar-el-reloj-de-los-timers)
+    - [3. Calcular el `Prescaler` y el `Counter Period`](#3-calcular-el-prescaler-y-el-counter-period)
+    - [4. Configuración de los Timers](#4-configuración-de-los-timers)
+    - [5. Configuración de los LEDs](#5-configuración-de-los-leds)
+    - [6. Generar el Código](#6-generar-el-código)
+    - [7. Conexiones Físicas](#7-conexiones-físicas)
+  - [Ejemplo: Tres LEDs a Distinto Ritmo](#ejemplo-tres-leds-a-distinto-ritmo)
+    - [Código del Ejemplo](#código-del-ejemplo)
+    - [Explicación del Código](#explicación-del-código)
+  - [Resultado](#resultado)
+  - [Para Practicar](#para-practicar)
+  - [Solución de Problemas](#solución-de-problemas)
+  - [Consideraciones Importantes](#consideraciones-importantes)
+  - [Estructura del Directorio](#estructura-del-directorio)
   - [Licencia](#licencia)
 
 ---
 
-## Descripción
+## Descripción General
 
-Este proyecto implementa un sistema de parpadeo (*blink*) para **tres LEDs independientes**, utilizando **interrupciones generadas por los temporizadores** `TIM2`, `TIM3` y `TIM4` en una placa de desarrollo **STM32F411CEU6 (Black Pill)**.  
+En el [Blink](/PerifericosBasicos/HelloWorld/README.md), `HAL_Delay` detiene el programa entre un cambio del LED y el siguiente. Con un LED no importa, pero con tres LEDs a ritmos distintos ya resulta difícil de organizar.
 
-El propósito de este tutorial es guiar paso a paso en la configuración de los temporizadores en **modo interrupción**, cada uno operando a diferentes frecuencias, así como la generación del código base mediante **STM32CubeIDE**.  
-Además, se explica el uso de las funciones de la **HAL (Hardware Abstraction Layer)** para implementar el control de los LEDs utilizando eventos temporizados.
+Aquí se encarga el hardware: tres **timers** miden el tiempo por su cuenta y avisan al programa cuando se cumple. Cada aviso cambia un LED:
+
+| Timer | LED | El LED cambia cada | Parpadeo completo |
+| --- | --- | --- | --- |
+| `TIM2` | LED 1 (`PB12`) | 200 ms | 400 ms |
+| `TIM3` | LED 2 (`PB13`) | 500 ms | 1 s |
+| `TIM4` | LED 3 (`PB14`) | 750 ms | 1.5 s |
+
+Un parpadeo completo dura el **doble** que el aviso: un aviso enciende el LED y el siguiente lo apaga.
+
+**Antes de empezar** conviene haber completado el [Blink](/PerifericosBasicos/HelloWorld/README.md) y conocer las interrupciones, explicadas en la guía de [EXTI](/PerifericosBasicos/EXTI/README.md#conceptos-básicos).
 
 ---
 
-## Características Principales
+## Conceptos Básicos
 
-- ✅ Configuración del reloj **HSE** para operación a máxima velocidad.  
-- ✅ Habilitación del modo **Serial Wire Debug (SWD)** para depuración.  
-- ✅ Configuración de **GPIOs** para controlar tres salidas digitales (LEDs).  
-- ✅ Configuración de **Timers** en modo **interrupción periódica**.  
-- ✅ Explicación detallada del uso de funciones HAL como `HAL_TIM_Base_Start_IT()` y del manejo de interrupciones mediante `HAL_TIM_PeriodElapsedCallback()`.  
-- ✅ Ejemplo funcional de ejecución concurrente de múltiples temporizadores con diferentes frecuencias.
+### ¿Qué es un Timer?
+
+Un **timer** es un contador del hardware. Suma 1 a cada pulso de un reloj hasta llegar al valor máximo que se le indique; entonces vuelve a 0 y empieza de nuevo. Lo hace solo, sin ocupar a la CPU.
+
+```
+Contador
+  máximo ─      ╱|      ╱|      ╱|
+              ╱  |    ╱  |    ╱  |
+            ╱    |  ╱    |  ╱    |
+       0 ─╱      |╱      |╱      |
+                 ▲       ▲       ▲
+               aviso   aviso   aviso     (interrupción)
+```
+
+Cada vuelta a 0 se llama **desbordamiento** (*overflow*) y puede generar una **interrupción**: el programa se detiene un momento, ejecuta una función y continúa donde estaba.
+
+### `Prescaler` y `Counter Period`
+
+El reloj de estos timers es de 100 MHz: cien millones de pulsos por segundo. Es demasiado rápido para contar medio segundo con comodidad, así que el tiempo se ajusta con dos valores:
+
+- **`Prescaler`**: divide el reloj para que el contador avance más despacio.
+- **`Counter Period`**: número en el que el contador vuelve a 0. También se llama **ARR** (*Auto-Reload Register*).
+
+```
+100 MHz ──> [ Prescaler: ÷ 10000 ] ──> 10 000 cuentas/s ──> [ Counter Period: 2000 cuentas ] ──> aviso cada 200 ms
+              cada cuenta dura 0.1 ms                         2000 × 0.1 ms = 200 ms
+```
+
+### ¿Por Qué se Resta 1?
+
+El contador empieza en **0**. Para dar 2000 cuentas va de 0 a **1999**, así que en `Counter Period` se escribe `2000 - 1`. Con el `Prescaler` ocurre lo mismo: 0 significa «dividir entre 1» y 9999, «dividir entre 10 000».
 
 ---
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE** – [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)  
-- **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.  
-- **Programador/depurador**: ST-Link V2.  
-- **3 LEDs** (cualquier color).  
-- **3 resistencias de 330 Ω** (para limitar corriente). 
-  
-> [!TIP]  
-> Es recomendable conectar cada LED a un pin GPIO distinto y emplear resistencias en serie para proteger las salidas del microcontrolador.  
-> Este ejemplo puede adaptarse fácilmente a otros microcontroladores de la familia **STM32F4xx** modificando los timers disponibles y los pines asignados. 
+- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
+- **Programador/depurador**: ST-Link V2.
+- **3 LEDs** de cualquier color.
+- **3 resistencias de 330 Ω**. Sirve cualquier valor entre 220 Ω y 470 Ω.
+- Protoboard y cables.
 
 ---
 
-## Configuración del Proyecto en STM32CubeIDE
+## Preparación del Proyecto
 
 ### 1. Crear un Nuevo Proyecto
+Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. En esta guía se llama `TimerInterrupt`.
 
-Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto destinado al microcontrolador `STM32F411CEU6`, incluyendo la configuración del reloj principal del sistema (HSE y PLL).
-
----
-
-### 2. Configuración de los Timers
-
-Para la configuración de los temporizadores, acceda a:  
-`Pinout & Configuration` → `Timers` → `TIM2`.
-
-- En la opción **Clock Source**, cambie de `Disable` a `Internal Clock`.  
-- En el caso de `TIM3` y `TIM4`, seleccione directamente **Internal Clock**, ya que no disponen de una fuente de reloj configurable adicional.
-
-Cada temporizador controlará un LED diferente, operando a una frecuencia específica.  
-Para lograr esto, se deben ajustar los valores de **Prescaler (PSC)** y **Auto-Reload (ARR)** según la frecuencia deseada.
-
----
-
-
-
-### 3. Cálculo de los Parámetros del Timer
-
-La frecuencia de actualización del timer, es decir, la frecuencia con la que se genera la interrupción, se calcula mediante la siguiente fórmula:
-
-$F_{out} = \frac{F_{clk}}{(Prescaler + 1) \times (CounterPeriod + 1)}$
-
-**Donde:**
-- $F_{out}$: Frecuencia de salida deseada (Hz).  
-- $F_{clk}$: Frecuencia del reloj del timer (Hz).  
-- `Prescaler`: Valor del divisor de frecuencia (PSC).  
-- `Counter Period`: Valor de recarga automática (ARR).
-
----
-
-#### a) Determinación de la Frecuencia de Interrupción
-
-El tiempo entre interrupciones depende del parpadeo deseado para cada LED:
-
-| LED | Periodo (T) | Frecuencia (f) |
-|-----|--------------|----------------|
-| LED 1 | 200 ms | 5 Hz |
-| LED 2 | 500 ms | 2 Hz |
-| LED 3 | 750 ms | 1.33 Hz |
-
-Recordando que:
-
-$f = \frac{1}{T}$
-
----
-
-#### b) Fuente de Reloj (Clock Source)
-
-Los temporizadores `TIM2`, `TIM3` y `TIM4` del **STM32F411CEU6** se alimentan desde el bus **APB1**.
-
-![Bus de Datos](/PerifericosBasicos/TimerInterrupt/images/BusDatos.png)
-
-El bus **APB1** tiene una frecuencia máxima de **50 MHz**, pero los temporizadores asociados pueden recibir el doble de esa frecuencia (**100 MHz**) cuando el prescaler del bus es distinto de 1.
+### 2. Comprobar el Reloj de los Timers
+El cálculo depende de la frecuencia que recibe cada timer. En `Clock Configuration`, compruebe que **`APB1 Timer clocks`** marca **100 MHz**:
 
 ![Timer Clocks](/PerifericosBasicos/TimerInterrupt/images/TimerClocks.png)
 
-> [!NOTE]  
-> La frecuencia del reloj de los timers varía entre modelos de microcontroladores.  
-> Consulte siempre la hoja de datos (datasheet) correspondiente para obtener la información exacta de su dispositivo.
+Se mira ese valor porque `TIM2`, `TIM3` y `TIM4` están conectados al bus **APB1**, un camino interno que une los periféricos con la CPU. Ese bus funciona a 50 MHz, pero sus timers reciben el doble.
 
----
+>[!Note]
+> Para saber a qué bus pertenece un timer en otro modelo, consulte el diagrama de bloques de su hoja de datos. Este es un fragmento del diagrama del STM32F411. La marca `32b` o `16b` indica el tamaño del contador:
+>
+> ![Bus de Datos](/PerifericosBasicos/TimerInterrupt/images/BusDatos.png)
 
-#### c) Procedimiento de Cálculo
+### 3. Calcular el `Prescaler` y el `Counter Period`
 
-Dado que se conoce $F_{out}$ y $F_{clk} = 100\,MHz$, se puede despejar el valor de $CounterPeriod$:
+El tiempo entre avisos es:
 
-$(CounterPeriod + 1) = \frac{F_{clk}}{F_{out} \times (Prescaler + 1)}$
+$$T = \frac{(Prescaler + 1) \times (CounterPeriod + 1)}{F_{clk}}$$
 
-Para simplificar los cálculos, fijamos:
+Donde $F_{clk}$ es la frecuencia del timer: 100 000 000 Hz.
 
-$(Prescaler + 1) = 10000$
+Hay dos valores que elegir y una sola ecuación, así que se fija uno. Un `Prescaler + 1` de **10 000** es cómodo, porque cada cuenta dura un tiempo redondo:
 
-Sustituyendo los valores:
+$$\frac{10\,000}{100\,000\,000\ Hz} = 0.0001\ s = 0.1\ ms$$
 
-| LED | $F_{out}$ | $(CounterPeriod + 1)$ | Valor aproximado |
-|------|----------------|--------------------------|------------------|
-| LED 1 | 5 Hz | $\frac{100\,MHz}{(10000)(5)}$ | 2000 − 1 |
-| LED 2 | 2 Hz | $\frac{100\,MHz}{(10000)(2)}$ | 5000 − 1 |
-| LED 3 | 1.33 Hz | $\frac{100\,MHz}{(10000)(1.33)}$ | 7500 − 1 |
+Después basta con dividir el tiempo deseado entre 0.1 ms:
 
----
+| Timer | Tiempo deseado | Cuentas (`Counter Period + 1`) | `Prescaler` | `Counter Period` |
+| --- | --- | --- | --- | --- |
+| `TIM2` | 200 ms | 200 / 0.1 = 2000 | `10000-1` | `2000-1` |
+| `TIM3` | 500 ms | 500 / 0.1 = 5000 | `10000-1` | `5000-1` |
+| `TIM4` | 750 ms | 750 / 0.1 = 7500 | `10000-1` | `7500-1` |
 
-#### d) Ejemplo alternativo (STM32F103)
+>[!Important]
+> El `Prescaler` admite como máximo 65 535 en todos los timers. El `Counter Period`, también, salvo en `TIM2` y `TIM5`, que tienen un contador de 32 bits. Si el resultado no cabe, aumente el `Prescaler`.
 
-Para ilustrar la diferencia entre familias, consideremos el microcontrolador `STM32F103`, cuya frecuencia máxima de reloj para los timers es **72 MHz**.  
-Supongamos que fijamos el valor de `Counter Period` y deseamos calcular el **Prescaler**:
+### 4. Configuración de los Timers
+Repita estos pasos con `TIM2`, `TIM3` y `TIM4`:
 
-$Prescaler = \frac{F_{clk}}{F_{out} \times (CounterPeriod + 1)} - 1$
+1. Acceda a `Pinout & Configuration` > `Timers` y seleccione el timer.
+2. Active el **reloj interno**. En `TIM2`, elija `Internal Clock` en la lista `Clock Source`. En `TIM3` y `TIM4` no hay lista: marque la casilla `Internal Clock`.
+3. En `Parameter Settings`, escriba el `Prescaler` y el `Counter Period` de la tabla anterior. STM32CubeIDE admite la resta escrita (`2000-1`). Deje `Counter Mode` en `Up`.
+4. En la pestaña **`NVIC Settings`**, marque la casilla **`TIMx global interrupt`**.
 
-Con un `Counter Period` de **10,000**:
+>[!Warning]
+> No olvide el último paso en **ninguno** de los tres. Sin esa casilla, el timer cuenta, pero el aviso no llega al programa y el LED no cambia. El **NVIC** es la parte del microcontrolador que gestiona las interrupciones.
 
-| LED | $F_{out}$ | $(Prescaler + 1)$ | Valor aproximado |
-|------|----------------|----------------------|------------------|
-| LED 1 | 5 Hz | $\frac{72\,MHz}{(10000)(5)}$ | 1440 − 1 |
-| LED 2 | 2 Hz | $\frac{72\,MHz}{(10000)(2)}$ | 3600 − 1 |
-| LED 3 | 1.33 Hz | $\frac{72\,MHz}{(10000)(1.33)}$ | 5400 − 1 |
-
----
-
-#### e) Configuración Final
-
-| Parámetro | **TIM2** | **TIM3** | **TIM4** |
-|------------|-----------|-----------|-----------|
-| **Prescaler** | 10000 − 1 | 10000 − 1 | 10000 − 1 |
-| **Counter Mode** | Up | Up | Up |
-| **Counter Period** | 2000 − 1 | 5000 − 1 | 7500 − 1 |
-
----
-
-> [!TIP]  
-> Es recomendable mantener valores de **Prescaler** y **Counter Period** dentro de los límites de 16 bits (0–65535) cuando sea posible, para garantizar compatibilidad con todos los timers de la serie **STM32F4xx**.  
-> Además, recuerde verificar en **Clock Configuration** que el bus APB1 se encuentre correctamente configurado para suministrar la frecuencia de reloj esperada a los temporizadores.
-
----
-
-### 4. Configuración de Pines
-
-Se deben seleccionar tres pines distintos configurados como **salida digital** para controlar los LEDs.  
-Deje la configuración predeterminada de los GPIO, asegurándose de que el modo esté establecido en **Output Push-Pull**.
-
-En este ejemplo, se seleccionan los siguientes pines del puerto **GPIOB**:
-- `PB12`
-- `PB13`
-- `PB14`
-
-De esta forma, el *pinout* del proyecto quedará como se muestra a continuación:
+### 5. Configuración de los LEDs
+Configure `PB12`, `PB13` y `PB14` como `GPIO_Output` y conserve los valores predeterminados. El *pinout* debe quedar así:
 
 ![Pinout](/PerifericosBasicos/TimerInterrupt/images/Pinout.png)
 
-### 5. Generar el Código
-
-Una vez realizada toda la configuración, haga clic en el ícono de la **llave amarilla** para generar el código base del proyecto.
-
+### 6. Generar el Código
+Haga clic en el icono de la llave amarilla para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
-### 6. Conexiones Físicas
+### 7. Conexiones Físicas
 
-Cada LED debe conectarse a su respectivo pin GPIO con una resistencia limitadora de 330 Ω en serie.  
-Por ejemplo:
+Realice las conexiones con la placa **desconectada** de la alimentación. Cada LED lleva su propia resistencia:
 
-| LED | Pin GPIO | Resistencia | Conexión |
-|------|-----------|--------------|-----------|
-| LED 1 | PB12 | 330 Ω | Ánodo → PB12, Cátodo → GND |
-| LED 2 | PB13 | 330 Ω | Ánodo → PB13, Cátodo → GND |
-| LED 3 | PB14 | 330 Ω | Ánodo → PB14, Cátodo → GND |
-
-> [!TIP]  
-> Es recomendable emplear resistencias entre 220 Ω y 470 Ω dependiendo de la intensidad de brillo deseada del LED.  
-> Si el LED no enciende, verifique la polaridad y la configuración de salida del pin correspondiente.
+| LED | Conexión |
+| --- | --- |
+| LED 1 | `PB12` → resistencia de 330 Ω → pata larga (ánodo) del LED; pata corta (cátodo) → `GND` |
+| LED 2 | `PB13` → resistencia de 330 Ω → pata larga del LED; pata corta → `GND` |
+| LED 3 | `PB14` → resistencia de 330 Ω → pata larga del LED; pata corta → `GND` |
 
 ---
 
-## Implementación de Interrupción
+## Ejemplo: Tres LEDs a Distinto Ritmo
 
-A continuación se presenta el código principal del programa:
+### Código del Ejemplo
 
-``` C
-/* Includes ------------------------------------------------------------------*/
-#include "main.h"
+Sólo hay que escribir dos partes en `main.c`; el resto lo genera STM32CubeIDE.
 
-/* Private variables ---------------------------------------------------------*/
-TIM_HandleTypeDef htim2;
-TIM_HandleTypeDef htim3;
-TIM_HandleTypeDef htim4;
+**1. Arrancar los timers**, dentro de `main()`:
 
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
-int main(void)
-{
-
+```C
   /* USER CODE BEGIN 2 */
   HAL_TIM_Base_Start_IT(&htim2);    // Inicia TIM2 en modo interrupción
 
@@ -248,18 +191,13 @@ int main(void)
 
   HAL_TIM_Base_Start_IT(&htim4);    // Inicia TIM4 en modo interrupción
   /* USER CODE END 2 */
+```
 
-  /* Infinite loop */
-  /* USER CODE BEGIN WHILE */
-  while (1)
-  {
-    /* USER CODE END WHILE */
+El `while (1)` queda vacío.
 
-    /* USER CODE BEGIN 3 */
-  }
-  /* USER CODE END 3 */
-}
+**2. Responder a los avisos**, después de `main()`:
 
+```C
 /* USER CODE BEGIN 4 */
 
 /**
@@ -287,31 +225,75 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
 /* USER CODE END 4 */
 ```
 
-### Parámetros de `HAL_TIM_Base_Start_IT()`:
+### Explicación del Código
 
-Esta función inicializa el Timer en modo interrupción y comienza su conteo.
+- **`htim2`, `htim3` y `htim4`** son los *handles* (manejadores): variables que representan a cada timer. STM32CubeIDE las crea.
+- **`HAL_TIM_Base_Start_IT(&htim2)`** pone en marcha el contador y activa su interrupción. La configuración generada prepara el timer, pero **no lo arranca**. `_IT` viene de *interrupt*: la función `HAL_TIM_Base_Start`, sin `_IT`, cuenta pero no avisa.
+- **`HAL_TIM_PeriodElapsedCallback`** es un **callback**: una función que usted escribe y que la HAL llama cuando un timer termina su cuenta. No hay que llamarla desde el programa, y el nombre debe ser exactamente ese.
+- **`htim->Instance`** indica qué timer avisó. Hace falta porque los tres comparten el mismo callback.
 
-```C
-HAL_TIM_Base_Start_IT(
-   *htim,     //Puntero al Handler del Timer
-);
+Esto es lo que ocurre en cada aviso:
+
+```
+TIM2 termina su cuenta ──> NVIC ──> TIM2_IRQHandler()  ──> HAL_TIM_PeriodElapsedCallback() ──> cambia el LED 1
+      (hardware)                    (código generado)            (código escrito por usted)
 ```
 
-Cuando el contador del Timer alcanza el valor de Auto-Reload (ARR) configurado, se genera una interrupción que activa el callback correspondiente.
+---
 
-### Callback: `HAL_TIM_PeriodElapsedCallback()`
+## Resultado
 
-La función `HAL_TIM_PeriodElapsedCallback()` se ejecuta automáticamente cada vez que el Timer alcanza su valor máximo y provoca una interrupción.
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa). Los tres LEDs parpadean a la vez, cada uno a su ritmo. En 3 segundos:
 
-Dentro de esta función:
-- Se compara el puntero `htim` con la instancia (`Instance`) de cada Timer (`TIM2`, `TIM3`, `TIM4`).
-- Dependiendo del Timer que generó la interrupción, se alterna el estado del LED correspondiente mediante la función `HAL_GPIO_TogglePin()`.
+- El LED 1 cambia 15 veces: es el más rápido.
+- El LED 2 cambia 6 veces.
+- El LED 3 cambia 4 veces: es el más lento.
 
-Este enfoque permite controlar múltiples eventos temporizados en paralelo utilizando un único callback.
+---
 
-> [!TIP]
-> Dentro de esta función también pueden implementarse otras tareas, como actualizar variables, iniciar conversiones ADC, enviar datos por UART o activar otras rutinas periódicas.
+## Para Practicar
 
+1. Haga que el LED 1 cambie cada segundo. ¿Qué `Counter Period` necesita?
+2. Añada `HAL_Delay(5000);` dentro del `while (1)`. ¿Afecta al parpadeo? ¿Por qué?
+3. Consiga los tres ritmos con **un solo** timer: configúrelo para avisar cada 50 ms y cuente los avisos con una variable.
+
+---
+
+## Solución de Problemas
+
+| Síntoma | Causa probable | Qué revisar |
+| --- | --- | --- |
+| Ningún LED cambia | Los timers no arrancan | Las llamadas a `HAL_TIM_Base_Start_IT` |
+| Un LED no cambia y los demás sí | Su interrupción no está habilitada, o el LED está al revés | `NVIC Settings` de ese timer y polaridad del LED |
+| Los LEDs se quedan encendidos o apagados | El callback tiene otro nombre | Debe llamarse exactamente `HAL_TIM_PeriodElapsedCallback` |
+| Los tiempos no coinciden | El reloj no es de 100 MHz | `APB1 Timer clocks` en `Clock Configuration` |
+| STM32CubeIDE marca un valor en rojo | No cabe en 16 bits | `Counter Period` menor que 65 536, o un `Prescaler` mayor |
+
+---
+
+## Consideraciones Importantes
+
+- **El callback debe ser breve.** Mientras se ejecuta, el bucle principal está detenido. Para tareas largas, active una variable en el callback y haga el trabajo en el `while (1)`, como se explica en la [guía de EXTI](/PerifericosBasicos/EXTI/README.md#4-procesamiento-diferido-con-banderas).
+- **No use `HAL_Delay` dentro del callback.** El programa puede quedarse bloqueado para siempre.
+- **Declare `volatile` las variables** que el callback cambie y el `while (1)` lea.
+- **En otro STM32 cambia el reloj.** En un STM32F103 los timers funcionan a **72 MHz**. Con un `Prescaler` de `7200-1`, cada cuenta vuelve a durar 0.1 ms y los `Counter Period` de esta guía sirven sin cambios.
+
+El siguiente paso es usar el timer para controlar un pin directamente, sin interrupciones: la guía de [PWM](/PerifericosBasicos/PWM/README.md).
+
+---
+
+## Estructura del Directorio
+
+```
+TimerInterrupt/
+├── README.md
+├── images/
+└── TimerInterrupt/     # Tres LEDs a distinto ritmo
+```
+
+La carpeta interior es un proyecto creado con **STM32CubeIDE**, listo para su [importación](/PerifericosBasicos/README.md#importar-un-proyecto).
+
+---
 
 ## Licencia
 
