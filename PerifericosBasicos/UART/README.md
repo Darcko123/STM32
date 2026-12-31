@@ -91,7 +91,7 @@ Los cables van **cruzados**: lo que uno transmite, el otro lo recibe.
 └────────┘               └────────┘
 ```
 
-La computadora no tiene pines UART, por eso hace falta el **convertidor TTL a USB**. *TTL* se refiere a las señales de 0 a 3.3 V o 5 V que usan los microcontroladores. En ella, el texto se ve con una **terminal serie**, un programa como PuTTY.
+La computadora no tiene pines UART, por eso hace falta el **convertidor TTL a USB**. *TTL* se refiere a las señales de 0 a 3.3 V o 5 V que usan los microcontroladores. En la computadora, el texto se ve con una **terminal serie**, un programa como PuTTY.
 
 ### La Velocidad y el Formato
 
@@ -186,7 +186,7 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 | `GND`     | GND |
 
 >[!Warning]
-> No conecte el pin `5V` ni el `3.3V` del convertidor si la placa ya se alimenta con el ST-Link o por USB.
+> No conecte el pin de alimentación del convertidor (`5V`, `3.3V` o `VCC`) si la placa ya se alimenta con el ST-Link o por USB.
 
 ### 5. Configurar la Terminal Serie
 
@@ -225,7 +225,7 @@ En el modo bloqueante, las funciones `HAL_UART_Transmit` y `HAL_UART_Receive` **
 
 ### Estructura del Ejemplo de Transmisión
 
-Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
+Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Si un bloque incluye el `while (1)` entero, sustituya con él el que ya existe, desde `USER CODE BEGIN WHILE` hasta `USER CODE END 3`.
 
 El proyecto `UART_SendData` reúne los cuatro ejemplos de transmisión en funciones independientes (`Example_*`) que se llaman en secuencia desde el `while(1)`. Todas comparten un único buffer de texto, `buffer[32]`.
 
@@ -352,7 +352,7 @@ Hello World
 ...
 ```
 
-`\r\n` termina la línea: `\r` lleva el cursor al principio y `\n` baja a la línea siguiente. Si falta `\r`, el texto baja en **escalera**:
+`\r\n` termina la línea: `\r` lleva el cursor al principio y `\n` baja a la línea siguiente. Si falta `\r`, el texto baja en **escalera**, como en esta captura de un programa que sólo envía el saludo:
 
 ![Texto en escalera por falta de \r](/PerifericosBasicos/UART/images/HelloWorld.png)
 

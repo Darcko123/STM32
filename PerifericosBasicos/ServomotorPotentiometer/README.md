@@ -94,7 +94,7 @@ $$y = \frac{(x - x_{min}) \times (y_{max} - y_{min})}{x_{max} - x_{min}} + y_{mi
 ## Preparación del Proyecto
 
 >[!Tip]
-> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas. La placa es una Blue Pill: compruebe antes la posición de [sus puentes](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103).
 
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz. En esta guía se llama `ServomotorPotentiometer`.
@@ -156,7 +156,7 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 
 ### Código del Ejemplo
 
-Estas son las partes escritas a mano. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). El código completo está en [`main.c`](/PerifericosBasicos/ServomotorPotentiometer/ServomotorPotentiometer/Core/Src/main.c).
+Estas son las partes escritas a mano. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Si un bloque incluye el `while (1)` entero, sustituya con él el que ya existe, desde `USER CODE BEGIN WHILE` hasta `USER CODE END 3`. El código completo está en [`main.c`](/PerifericosBasicos/ServomotorPotentiometer/ServomotorPotentiometer/Core/Src/main.c).
 
 **Variables y prototipos**, antes de `main()`:
 

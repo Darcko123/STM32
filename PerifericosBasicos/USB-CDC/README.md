@@ -129,7 +129,7 @@ En la pestaña `Device Descriptors` se configuran los parámetros con los que la
 
 ### 3. Configuración del Reloj
 
-El periférico USB requiere un reloj de **exactamente 48 MHz**. El **PLL**, el circuito que multiplica el reloj del cristal, tiene dos salidas: `P`, para la CPU, y `Q`, para el USB. La segunda se muestra en la pestaña `Clock Configuration` como `48MHz Clocks`. Si el valor es incorrecto, STM32CubeIDE lo marcará en rojo.
+El periférico USB requiere un reloj de **exactamente 48 MHz**. El **PLL**, el circuito que multiplica el reloj del cristal, tiene dos salidas: `P`, para la CPU, y `Q`, para el USB. La segunda se muestra en la pestaña `Clock Configuration` como `48MHz Clocks`. Si el valor es incorrecto, STM32CubeIDE lo marcará en rojo; por eso la pestaña muestra una ✖ en las imágenes anteriores.
 
 Para la Black Pill (cristal HSE de 25 MHz) se utilizó la siguiente configuración:
 
@@ -173,7 +173,7 @@ Para el ejemplo final, configure también `PC13` como `GPIO_Output`: es el LED i
 
 ## Ejemplos
 
-Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
+Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Si un bloque incluye el `while (1)` entero, sustituya con él el que ya existe, desde `USER CODE BEGIN WHILE` hasta `USER CODE END 3`.
 
 ### Transmisión
 
@@ -465,7 +465,7 @@ Al escribir un texto y presionar Enter, la terminal mostrará el eco en amarillo
 
 | Síntoma | Causa probable | Qué revisar |
 | --- | --- | --- |
-| La computadora no detecta nada | El cable sólo carga, o el programa no está en marcha | Otro cable USB y que el LED parpadee |
+| La computadora no detecta nada | El cable sólo carga, o el programa no está en marcha | Otro cable USB y, con el ejemplo del eco, que el LED parpadee |
 | `Dispositivo USB no reconocido` | El reloj del USB no es de 48 MHz | `48MHz Clocks` y el HSE de 25 MHz |
 | El puerto aparece, pero no llegan datos | La terminal está abierta en otro puerto | Número de puerto |
 | La terminal deja de responder al reprogramar | El puerto se cerró al reiniciar la placa | Cerrar y volver a abrir la terminal |

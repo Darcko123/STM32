@@ -148,7 +148,7 @@ Un potenciómetro de 10 kΩ necesita un tiempo largo. **55.5 ciclos** es un buen
 ## Preparación del Proyecto
 
 >[!Tip]
-> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas. La placa es una Blue Pill: compruebe antes la posición de [sus puentes](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103).
 
 Esta configuración es la del ejemplo 1 y la base de los demás. Cada ejemplo indica después qué cambia.
 
@@ -226,7 +226,8 @@ En **polling**, el programa inicia la conversión y **espera** a que termine. Es
 
 ### Código con Polling
 
-Cada bloque va en la sección de `main.c` que indican sus comentarios `USER CODE`:
+Cada bloque va en la sección de `main.c` que indican sus comentarios `USER CODE`. Si un bloque incluye el `while (1)` entero, sustituya con él el que ya existe, desde `USER CODE BEGIN WHILE` hasta `USER CODE END 3`.
+
 
 ```C
 /* USER CODE BEGIN Includes */
@@ -498,10 +499,13 @@ A partir de la [configuración común](#preparación-del-proyecto), en `Analog` 
 4. En `DMA Settings`, añada `ADC1` en modo **Circular**, igual que en el [ejemplo 3](#configuración-para-dma).
 5. Vuelva a generar el código.
 
+En la imagen, `Continuous Conversion Mode` está en `Enabled`. **Déjelo en `Disabled`**, como en la tabla: el programa inicia cada secuencia.
+
 ![Configuración de tres canales](/PerifericosBasicos/ADC/images/ConfDMAMultichannel.png)
 
 >[!Note]
-> - En la imagen, `Continuous Conversion Mode` está en `Enabled`; el proyecto del repositorio usa **Disabled** e inicia cada secuencia desde el programa.
+> Si importa el proyecto del repositorio, verá algunas diferencias:
+>
 > - El proyecto configura también `PB2` como salida y define un `HAL_ADC_ConvHalfCpltCallback` vacío. No se usan.
 > - El proyecto usa tiempos de muestreo distintos en cada canal (41.5, 55.5 y 71.5 ciclos). No es necesario: sólo muestra que se pueden elegir por separado.
 > - El proyecto no configura el reloj, así que funciona a **8 MHz** con el oscilador interno. No afecta al resultado.
@@ -570,7 +574,7 @@ ADC1: 2048	ADC2: 1024	ADC3: 4095
 ```
 
 >[!Tip]
-> El proyecto declara también `adc_history` y `adc_index`, que todavía no usa. Sirven como punto de partida para un filtro que promedie las últimas medidas y reduzca el ruido.
+> El proyecto del repositorio declara también `adc_history` y `adc_index`, que todavía no usa. Sirven como punto de partida para un filtro que promedie las últimas medidas y reduzca el ruido.
 
 ---
 

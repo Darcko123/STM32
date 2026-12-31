@@ -136,6 +136,8 @@ Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#pre
 
 ![GPIO_Input_PullDown](/PerifericosBasicos/ButtonToggleLed/images/GPIO_Input_PullDown.png)
 
+La imagen incluye `PC13`, que se configura en el paso siguiente.
+
 ### 3. Configuración de los LEDs
 - Configure `PC13` como `GPIO_Output`. Es el LED integrado y se enciende con **nivel bajo**.
 - Configure `PB12` como `GPIO_Output`. Es el LED externo y se enciende con **nivel alto**.
@@ -171,7 +173,7 @@ En `main.c` del proyecto están las cuatro formas. La **4** es la activa y las d
 
 El LED integrado está **encendido** al arrancar: su pin empieza en nivel bajo.
 
-Todas usan estas variables:
+Estas son las variables que usan. No todas las formas las necesitan todas:
 
 ```C
 /* USER CODE BEGIN PV */
@@ -184,7 +186,7 @@ const uint32_t longPressThreshold = 1000;   /* A partir de aquí la pulsación e
 /* USER CODE END PV */
 ```
 
-Si parte de un proyecto nuevo, elija una forma, copie sólo lo que hay **entre las llaves** de su `while (1)` y péguelo en `main.c`, justo después de la `{` del `while (1)` que ya existe. Los comentarios `USER CODE` ya existen en `main.c`: pegue las variables **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
+Si parte de un proyecto nuevo, elija una forma, copie sólo lo que hay **entre las llaves** de su `while (1)` y péguelo en `main.c`, justo después de la `{` del `while (1)` que ya existe. Para probar otra forma, **sustituya** la anterior. Los comentarios `USER CODE` ya existen en `main.c`: pegue las variables **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
 
 ### Forma 1: Lectura Básica
 
@@ -315,7 +317,7 @@ El LED cambia al **soltar** el botón, porque hasta entonces no se conoce la dur
 1. Pruebe la forma 1 y mantenga el botón pulsado. Repita con la forma 3 y compare.
 2. En la forma 3, quite el `HAL_Delay(debounceDelay)` y pulse muchas veces. ¿El LED falla alguna vez? Eso es el rebote.
 3. Cambie `longPressThreshold` a `2000`.
-4. Conecte el botón entre `PB10` y **GND** y active la **pull-up** en lugar de la pull-down. ¿Qué comparaciones hay que invertir en el código?
+4. Conecte el botón entre `PB10` y **GND** y active la **pull-up** en lugar de la pull-down. ¿Qué comparaciones hay que invertir en el código? En las formas 3 y 4, inicie también `lastButtonState` en `1`, porque ahora el botón sin pulsar se lee en alto.
 
 ---
 

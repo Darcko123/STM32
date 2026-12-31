@@ -212,7 +212,9 @@ STM32CubeIDE genera `main.c` con secciones delimitadas por los comentarios `USER
 /* USER CODE END 2 */
 ```
 
-Esos comentarios **ya existen** en el archivo. Las guías los repiten en sus ejemplos sólo para indicar el lugar: busque la sección con el mismo nombre y pegue el contenido dentro, sin duplicar los comentarios. Lo mismo ocurre con `int main(void)` y `while (1)`: ya están en el archivo.
+Esos comentarios **ya existen** en el archivo. Las guías los repiten en sus ejemplos sólo para indicar el lugar: busque la sección con el mismo nombre y pegue el contenido dentro, sin duplicar los comentarios. Lo mismo ocurre con `int main(void)`: ya está en el archivo.
+
+Hay una excepción: si el ejemplo incluye el bucle `while (1)` entero, **sustituya** con él el que ya existe, desde `/* USER CODE BEGIN WHILE */` hasta `/* USER CODE END 3 */`, ambas líneas incluidas.
 
 >[!Warning]
 > Todo lo que escriba fuera de esas secciones **se borra** al volver a generar el código desde el archivo `.ioc`.
@@ -329,7 +331,7 @@ STM32CubeIDE compila el proyecto y lo graba en la placa. En la consola debe apar
 
 ## Resultado
 
-El LED de la placa se enciende un segundo y se apaga otro, de forma continua. El programa queda grabado: seguirá funcionando aunque desconecte la placa y la vuelva a alimentar.
+El LED de la placa se enciende un segundo y se apaga otro, de forma continua. El proyecto `HolaMundo` del repositorio alterna, en cambio, las tres formas con tiempos distintos. El programa queda grabado: seguirá funcionando aunque desconecte la placa y la vuelva a alimentar.
 
 ---
 
@@ -364,10 +366,11 @@ Al escribir `72` en `HCLK`, STM32CubeMX ajusta el PLL y deja el bus APB1 a 36 MH
 | `Target not found` o `Error in initializing ST-LINK device` | El ST-Link no encuentra la placa | Los 4 cables, sobre todo `SWDIO` y `SWCLK`, y la alimentación |
 | Se pudo cargar una vez y después ya no | Faltó habilitar `Serial Wire` | Mantenga pulsado `NRST` (reset), pulse `Run` y suéltelo en cuanto aparezca en la consola `STMicroelectronics ST-LINK GDB server`. Puede necesitar varios intentos. Después corrija el [paso 4](#4-habilitar-la-depuración-por-serial-wire) |
 | El programa se carga, pero el LED no parpadea | El código está fuera del `while (1)`, o el pin no es `GPIO_Output` | Posición del código y [paso 6](#6-configurar-el-pin-del-led). Pulse `NRST` para reiniciar |
-| El LED no parpadea y el programa se queda en `Error_Handler` | El cristal no arranca o su frecuencia es incorrecta | Frecuencia del `HSE` en el [paso 5](#5-configurar-la-velocidad-del-reloj) |
+| El LED no parpadea nunca, aunque el código es correcto | El cristal no arranca o su frecuencia es incorrecta, y el programa se detiene en `Error_Handler` | Frecuencia del `HSE` en el [paso 5](#5-configurar-la-velocidad-del-reloj) |
+| La consola muestra `error:` y no se carga nada | Hay un error al escribir o pegar el código | La primera línea con `error:`: indica el archivo y la línea. Lo habitual es un `;` o una llave `}` que falta o sobra |
 | Su código desapareció | Estaba fuera de las secciones `USER CODE` | [Dónde colocar el código](#dónde-colocar-el-código) |
 | No aparece `STM32 Project`, o el `.ioc` no se abre como en las imágenes | Usa STM32CubeIDE 2.x | [Componentes requeridos](#componentes-requeridos) |
-| STM32CubeIDE rechaza el chip por no ser original | Algunas placas económicas llevan un microcontrolador clónico | Pruebe a grabar con STM32CubeProgrammer |
+| STM32CubeIDE rechaza el chip por no ser original | Algunas placas económicas llevan un microcontrolador clónico | Instale [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) y grabe con él el archivo `.elf` de la carpeta `Debug` del proyecto |
 
 ---
 

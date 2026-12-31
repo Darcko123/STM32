@@ -101,7 +101,7 @@ Con el resultado se busca el carácter en una tabla. El recorrido completo tarda
 ## Preparación del Proyecto
 
 >[!Tip]
-> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas. La placa es una Blue Pill: compruebe antes la posición de [sus puentes](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103).
 
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz. En esta guía se llama `Matrix_Keypad`.
@@ -289,7 +289,7 @@ Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una vers
   }
 ```
 
-Al final, si pasaron más de 500 ms desde la última tecla aceptada (`KEY_RELEASE_TIME`), se olvida esa tecla. La función devuelve `0`.
+Al final, si pasaron más de 500 ms desde la última tecla aceptada (`KEY_RELEASE_TIME`), se olvida esa tecla. Con los tiempos de este ejemplo no cambia nada, porque la misma tecla ya se acepta de nuevo a los 200 ms; sólo importa si `KEY_REPEAT_TIME` es mayor que `KEY_RELEASE_TIME`. La función devuelve `0`.
 
 ---
 
@@ -307,8 +307,8 @@ A los 2 segundos la tecla se borra y queda sólo `KEY = `, a la espera de la sig
 
 1. Cambie los caracteres de `keyMap` y compruebe que la terminal muestra los nuevos.
 2. Cambie `KEY_DISPLAY_TIME` a `5000`. ¿Cuánto tarda ahora en borrarse la tecla?
-3. Configure `PC13` como `GPIO_Output`, encienda su LED al pulsar `A` y apáguelo al pulsar `B`. Recuerde que se enciende con nivel bajo.
-4. Guarde las últimas cuatro teclas en un arreglo y compárelas con una clave.
+3. Configure `PC13` como `GPIO_Output`, encienda su LED al pulsar `A` y apáguelo al pulsar `B`. Se enciende con nivel bajo, así que cambie su `GPIO output level` a `High` para que empiece apagado.
+4. Guarde las últimas cuatro teclas en un arreglo y compárelas con una clave. Cuidado: una pulsación de más de 200 ms cuenta dos veces. Guarde una tecla nueva sólo si antes `Read_Keypad()` devolvió `0` durante un rato.
 
 ---
 

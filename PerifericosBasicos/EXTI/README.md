@@ -220,7 +220,7 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 
 El proyecto de esta carpeta contiene el [callback con anti-rebote](#3-callback-con-anti-rebote). Las otras dos versiones son para comparar: use **una sola** a la vez, porque las tres definen la misma función.
 
-El código se escribe en `Core/Src/main.c`. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Sin el callback, el programa compila, pero los botones no hacen nada.
+El código se escribe en `Core/Src/main.c`. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Si un bloque incluye el `while (1)` entero, sustituya con él el que ya existe, desde `USER CODE BEGIN WHILE` hasta `USER CODE END 3`. Sin el callback, el programa compila, pero los botones no hacen nada.
 
 ### 1. Código Generado por STM32CubeIDE
 
@@ -438,7 +438,7 @@ El LED cambia al **pulsar**, y el `while (1)` está vacío.
 | No ocurre nada al pulsar | El vector no está habilitado | Las dos casillas del [NVIC](#3-habilitar-las-interrupciones-en-el-nvic) |
 | Un botón funciona y el otro no | Pin, *pull* o flanco equivocados | [Configuración de los pines](#2-configuración-de-los-pines-exti) y conexiones |
 | El LED cambia varias veces por pulsación | Rebote | Usar el anti-rebote o aumentar `DEBOUNCE_MS` |
-| El LED cambia también al soltar | Los contactos rebotan al separarse, y el anti-rebote ya terminó | Aumentar `DEBOUNCE_MS` no basta: compruebe en el callback, con `HAL_GPIO_ReadPin()`, que el botón sigue pulsado, o añada un filtro en el circuito |
+| El LED cambia también al soltar | Los contactos rebotan al separarse, y el anti-rebote ya terminó | Aumentar `DEBOUNCE_MS` no basta: añada a la condición de KEY `&& HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_RESET`, y a la del botón externo, `&& HAL_GPIO_ReadPin(BTN_EXT_GPIO_Port, BTN_EXT_Pin) == GPIO_PIN_SET`. Así sólo cuenta si está pulsado |
 | El LED cambia sin tocar el botón | El pin está al aire | `Pull-down` en `PB12` y código generado de nuevo |
 | El programa se queda bloqueado al pulsar | Hay un `HAL_Delay()` en el callback | Quitarlo y usar una bandera |
 | `KEY_Pin` no está declarado | Falta el `User Label` | Escribirlo y generar el código de nuevo |
