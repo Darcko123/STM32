@@ -100,6 +100,9 @@ Con el resultado se busca el carácter en una tabla. El recorrido completo tarda
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz. En esta guía se llama `Matrix_Keypad`.
 
@@ -132,7 +135,7 @@ El *pinout* queda así:
 ![Pinout](/PerifericosBasicos/MatrixKeypad/images/Pinout.png)
 
 ### 4. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 El ejemplo usa [ANSII_Codes.h](/Librerias/ANSII_Codes/ANSII_Codes.h), un archivo con códigos para controlar la terminal. En el proyecto de este repositorio ya está enlazado; si crea el suyo, cópielo en `Core/Inc`.
@@ -161,6 +164,16 @@ Con ese orden, el teclado se conecta directamente a los ocho pines seguidos de l
 ## Ejemplo: Mostrar la Tecla Pulsada
 
 A continuación se explican las partes principales. El código completo está en [`main.c`](/PerifericosBasicos/MatrixKeypad/Matrix_Keypad/Core/Src/main.c).
+
+Lo más sencillo es [importar el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto). Si parte de uno nuevo, copie de ese archivo el contenido de estas secciones en las mismas secciones del suyo:
+
+| Sección | Contenido |
+| --- | --- |
+| `USER CODE BEGIN Includes`, `PD` y `PV` | Las definiciones y variables |
+| `USER CODE BEGIN PFP` | El prototipo `char Read_Keypad(void);` |
+| `USER CODE BEGIN 2` | El envío del primer `KEY = ` |
+| `USER CODE BEGIN WHILE` | El bucle principal |
+| `USER CODE BEGIN 4` | La función `Read_Keypad` completa |
 
 ### Definiciones y Variables
 
@@ -241,7 +254,7 @@ Es la que hace el [escaneo](#el-escaneo-por-filas). Primero define la tabla de t
   /* ... y lo mismo para rowPorts, colPorts y colPins */
 ```
 
-Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una versión **resumida** del recorrido:
+Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una versión **resumida** del recorrido, para entenderlo; no la copie, porque le faltan partes. Antes de empezar, la función pone todas las filas en alto:
 
 ```C
   // 1. Tras una tecla aceptada, no leer durante 50 ms (anti-rebote)
@@ -276,13 +289,13 @@ Guardar los pines en arreglos permite recorrerlos con un `for`. Esta es una vers
   }
 ```
 
-Al final, si no hubo teclas durante 500 ms (`KEY_RELEASE_TIME`), se olvida la última y la función devuelve `0`.
+Al final, si pasaron más de 500 ms desde la última tecla aceptada (`KEY_RELEASE_TIME`), se olvida esa tecla. La función devuelve `0`.
 
 ---
 
 ## Resultado
 
-[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) y abra una terminal serie a **115200 baudios, 8N1**. Al pulsar una tecla verá:
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) y abra una terminal serie a **115200 baudios, 8N1**. Pulse las teclas **de una en una**: dos de la misma columna a la vez provocan un cortocircuito entre dos pines ([explicación](#consideraciones-importantes)). Al pulsar una tecla verá:
 
 ![Resultado](/PerifericosBasicos/MatrixKeypad/images/Result.png)
 
@@ -293,8 +306,8 @@ A los 2 segundos la tecla se borra y queda sólo `KEY = `, a la espera de la sig
 ## Para Practicar
 
 1. Cambie los caracteres de `keyMap` y compruebe que la terminal muestra los nuevos.
-2. Aumente `KEY_REPEAT_TIME` a `1000`, mantenga una tecla pulsada y observe la diferencia.
-3. Encienda el LED de `PC13` al pulsar `A` y apáguelo al pulsar `B`.
+2. Cambie `KEY_DISPLAY_TIME` a `5000`. ¿Cuánto tarda ahora en borrarse la tecla?
+3. Configure `PC13` como `GPIO_Output`, encienda su LED al pulsar `A` y apáguelo al pulsar `B`. Recuerde que se enciende con nivel bajo.
 4. Guarde las últimas cuatro teclas en un arreglo y compárelas con una clave.
 
 ---

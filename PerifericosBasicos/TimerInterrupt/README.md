@@ -105,6 +105,9 @@ El contador empieza en **0**. Para dar 2000 cuentas va de 0 a **1999**, así que
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. En esta guía se llama `TimerInterrupt`.
 
@@ -159,8 +162,10 @@ Configure `PB12`, `PB13` y `PB14` como `GPIO_Output` y conserve los valores pred
 
 ![Pinout](/PerifericosBasicos/TimerInterrupt/images/Pinout.png)
 
+La imagen incluye también `PC13`, que este ejemplo no usa, y los pines del cristal (`RCC_OSC_IN` y `RCC_OSC_OUT`), que aparecen al habilitar el HSE.
+
 ### 6. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 7. Conexiones Físicas
@@ -179,7 +184,7 @@ Realice las conexiones con la placa **desconectada** de la alimentación. Cada L
 
 ### Código del Ejemplo
 
-Sólo hay que escribir dos partes en `main.c`; el resto lo genera STM32CubeIDE.
+Sólo hay que escribir dos partes en `main.c`; el resto lo genera STM32CubeIDE. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
 
 **1. Arrancar los timers**, dentro de `main()`:
 
@@ -195,7 +200,7 @@ Sólo hay que escribir dos partes en `main.c`; el resto lo genera STM32CubeIDE.
 
 El `while (1)` queda vacío.
 
-**2. Responder a los avisos**, después de `main()`:
+**2. Responder a los avisos**, en la sección `USER CODE BEGIN 4`, hacia el final del archivo:
 
 ```C
 /* USER CODE BEGIN 4 */
@@ -263,9 +268,8 @@ TIM2 termina su cuenta ──> NVIC ──> TIM2_IRQHandler()  ──> HAL_TIM_P
 
 | Síntoma | Causa probable | Qué revisar |
 | --- | --- | --- |
-| Ningún LED cambia | Los timers no arrancan | Las llamadas a `HAL_TIM_Base_Start_IT` |
+| Los tres LEDs se quedan apagados | Los timers no arrancan, o el callback tiene otro nombre | Las llamadas a `HAL_TIM_Base_Start_IT` y el nombre exacto `HAL_TIM_PeriodElapsedCallback` |
 | Un LED no cambia y los demás sí | Su interrupción no está habilitada, o el LED está al revés | `NVIC Settings` de ese timer y polaridad del LED |
-| Los LEDs se quedan encendidos o apagados | El callback tiene otro nombre | Debe llamarse exactamente `HAL_TIM_PeriodElapsedCallback` |
 | Los tiempos no coinciden | El reloj no es de 100 MHz | `APB1 Timer clocks` en `Clock Configuration` |
 | STM32CubeIDE marca un valor en rojo | No cabe en 16 bits | `Counter Period` menor que 65 536, o un `Prescaler` mayor |
 

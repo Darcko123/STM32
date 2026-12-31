@@ -147,6 +147,9 @@ Un potenciómetro de 10 kΩ necesita un tiempo largo. **55.5 ciclos** es un buen
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 Esta configuración es la del ejemplo 1 y la base de los demás. Cada ejemplo indica después qué cambia.
 
 ### 1. Crear un Nuevo Proyecto
@@ -191,7 +194,7 @@ El *pinout* queda así:
 ![PinoutPolling](/PerifericosBasicos/ADC/images/PinoutPolling.png)
 
 ### 5. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 6. Conexiones Físicas
@@ -213,6 +216,9 @@ Realice las conexiones con la placa **desconectada** de la alimentación. Un pot
 ---
 
 ## Ejemplo 1: Polling
+
+>[!Note]
+> Los cuatro ejemplos son **proyectos independientes**. Para pasar de uno a otro, cree un proyecto nuevo con la misma preparación, o **sustituya** el código del anterior en lugar de añadirlo debajo.
 
 **Objetivo**: medir la tensión del potenciómetro cada 500 ms y mostrarla en la terminal.
 
@@ -369,12 +375,14 @@ A partir de la [configuración común](#preparación-del-proyecto), en `Analog` 
 
    ![DMA_Settings](/PerifericosBasicos/ADC/images/DMASettigns.png)
 
-3. Para mostrar decimales con `%.2f`, vaya a `Project` > `Properties` > `C/C++ Build` > `Settings` > `MCU/MPU Settings` y marque `Use float with printf from newlib-nano`.
+3. Para mostrar decimales con `%.2f`, vaya a `Project` > `Properties` > `C/C++ Build` > `Settings` > `MCU/MPU Settings` y marque `Use float with printf from newlib-nano`. Sin esa casilla, la biblioteca de C reducida que usa el proyecto no imprime decimales.
 4. Vuelva a generar el código.
 
 La interrupción del DMA se habilita sola; no hay que tocar el NVIC.
 
 ### Código con DMA
+
+Los `#include` son los del [ejemplo 1](#código-con-polling).
 
 ```C
 /* USER CODE BEGIN PD */
@@ -494,12 +502,15 @@ A partir de la [configuración común](#preparación-del-proyecto), en `Analog` 
 
 >[!Note]
 > - En la imagen, `Continuous Conversion Mode` está en `Enabled`; el proyecto del repositorio usa **Disabled** e inicia cada secuencia desde el programa.
+> - El proyecto configura también `PB2` como salida y define un `HAL_ADC_ConvHalfCpltCallback` vacío. No se usan.
 > - El proyecto usa tiempos de muestreo distintos en cada canal (41.5, 55.5 y 71.5 ciclos). No es necesario: sólo muestra que se pueden elegir por separado.
 > - El proyecto no configura el reloj, así que funciona a **8 MHz** con el oscilador interno. No afecta al resultado.
 
 Conecte los tres potenciómetros como en las [conexiones físicas](#6-conexiones-físicas), cada uno con su pata central en `PA0`, `PA1` o `PA2`.
 
 ### Código para Varios Canales
+
+Los `#include` son los del [ejemplo 1](#código-con-polling).
 
 ```C
 /* USER CODE BEGIN PD */
@@ -552,7 +563,7 @@ El *callback* `HAL_ADC_ConvCpltCallback` es el mismo del [ejemplo 3](#código-co
 - **`HAL_ADC_Start`** inicia cada secuencia, porque el modo continuo está deshabilitado. El DMA sigue activo: en modo circular no hay que reiniciarlo.
 - En los textos `ADC1`, `ADC2` y `ADC3`, el número indica el potenciómetro. Los tres se leen con el mismo periférico, el ADC1.
 
-La terminal muestra, por ejemplo:
+La terminal muestra, por ejemplo, esta línea, seguida de otra en blanco:
 
 ```
 ADC1: 2048	ADC2: 1024	ADC3: 4095

@@ -73,7 +73,7 @@ La guía incluye dos ejemplos:
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - Para `PWM_LED`: 1 LED y 1 resistencia de 330 Ω.
-- Para `PWM_Servo`: 1 o 2 servomotores de 50 Hz (SG90, MG90S…) y una **fuente de 5 V** para ellos (1 A o más).
+- Para `PWM_Servo`: 1 o 2 servomotores de 50 Hz (SG90, MG90S…) y una **fuente de 5 V** para ellos (1 A o más). Por ejemplo, un módulo de alimentación para protoboard o un cargador USB de 5 V con un adaptador de bornes.
 - Protoboard y cables.
 - Opcional: osciloscopio o analizador lógico para medir la señal.
 
@@ -126,6 +126,9 @@ Cada timer tiene un solo contador, pero varios canales con su propio `CCR`. Por 
 ---
 
 ## PWM en STM32
+
+>[!Tip]
+> Si prefiere ver primero un resultado, pase a la [preparación del proyecto](#preparación-del-proyecto) y vuelva después a esta sección y a la de los cálculos.
 
 ### Elección del timer y de los pines
 
@@ -300,7 +303,7 @@ En `Pinout & Configuration` > `Timers` > **`TIM2`**, ajuste la sección `Mode`:
 
 ### 3. Generar el Código
 
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 
   ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
@@ -336,6 +339,8 @@ Haga clic en el icono de la llave amarilla para generar el código base.
                  LED
   ```
 
+  La pata **larga** del LED (ánodo) va hacia la resistencia y la **corta** (cátodo), a `GND`.
+
 **`PWM_Servo`**
 
   | Cable del servo | Color habitual | Conexión |
@@ -350,7 +355,7 @@ Haga clic en el icono de la llave amarilla para generar el código base.
   >- Una los **GND** de la fuente y de la placa. Sin un GND común, el servo no reconoce la señal.
   >- Conecte a `PA0` y `PA1` solo el cable de señal, nunca los 5 V.
 
-  La mayoría de los servos de 5 V aceptan una señal de 3.3 V. Si el suyo no responde, añada un adaptador de niveles.
+  La mayoría de los servos de 5 V aceptan una señal de 3.3 V. Si el suyo no responde, añada un **adaptador de niveles**: un módulo que convierte la señal de 3.3 V en una de 5 V.
 
 ---
 
@@ -568,7 +573,7 @@ Estas capturas son de `PWM_Servo`. La frecuencia se mantiene cerca de 50 Hz y so
 | Ancho de pulso | 0.5 ms | 0.44 ms | 2.5 ms | 2.44 ms |
 | Ciclo de trabajo | 2.5 % | 2 % | 12.5 % | 12 % |
 
-El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan a mano. Con 2 ms por división, unas centésimas de milisegundo de diferencia son normales. Para medirlo mejor, amplíe el pulso con una escala de tiempo menor.
+El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan a mano. El valor `F` que aparece junto a ellos es la inversa de esa medida, no la frecuencia de la señal. Con 2 ms por división, unas centésimas de milisegundo de diferencia son normales. Para medirlo mejor, amplíe el pulso con una escala de tiempo menor.
 
 ---
 
@@ -602,7 +607,7 @@ El ancho se midió con los cursores (`T`, arriba a la izquierda), que se colocan
 
 ## Consideraciones Importantes
 
-- **El pin lo controla el timer, no el GPIO.** Los pines del PWM están en modo *Alternate Function* y conectados a `TIM2`. `HAL_GPIO_WritePin()` no tiene efecto sobre ellos.
+- **El pin lo controla el timer, no el GPIO.** Los pines del PWM están en modo *Alternate Function*: los maneja un periférico, en este caso `TIM2`. `HAL_GPIO_WritePin()` no tiene efecto sobre ellos.
 - **No hay interrupciones.** El hardware sube y baja la señal al comparar el contador con `CCR`. `HAL_Delay()` detiene el programa, pero no la señal.
 - **El LED no se ve parpadear a 1 kHz.** Se enciende y se apaga mil veces por segundo, y el ojo percibe la media.
 - **Los dos servos comparten timer.** Necesitan la misma frecuencia (50 Hz) y cada uno tiene su propio `CCR`.

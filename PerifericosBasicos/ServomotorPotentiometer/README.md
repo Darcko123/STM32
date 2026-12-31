@@ -86,12 +86,15 @@ $$y = \frac{(x - x_{min}) \times (y_{max} - y_{min})}{x_{max} - x_{min}} + y_{mi
 - **Programador/depurador**: ST-Link V2.
 - **1 servomotor** de 50 Hz (SG90, MG90S...).
 - **1 potenciómetro** de 1 a 10 kΩ.
-- **Fuente de 5 V** (1 A o más) para el servo.
+- **Fuente de 5 V** (1 A o más) para el servo. Por ejemplo, un módulo de alimentación para protoboard o un cargador USB de 5 V con un adaptador de bornes.
 - Protoboard y cables.
 
 ---
 
 ## Preparación del Proyecto
+
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
 
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz. En esta guía se llama `ServomotorPotentiometer`.
@@ -123,7 +126,7 @@ El origen de estos valores se explica en la [guía de PWM](/PerifericosBasicos/P
 > El proyecto del repositorio usa `144` y `10000`, sin restar 1. La frecuencia resulta de 49.7 Hz en lugar de 50 Hz, una diferencia que el servo no nota.
 
 ### 4. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 5. Conexiones Físicas
@@ -153,7 +156,7 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 
 ### Código del Ejemplo
 
-Estas son las partes escritas a mano. El código completo está en [`main.c`](/PerifericosBasicos/ServomotorPotentiometer/ServomotorPotentiometer/Core/Src/main.c).
+Estas son las partes escritas a mano. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). El código completo está en [`main.c`](/PerifericosBasicos/ServomotorPotentiometer/ServomotorPotentiometer/Core/Src/main.c).
 
 **Variables y prototipos**, antes de `main()`:
 
@@ -229,9 +232,9 @@ Siga un valor de principio a fin, con el potenciómetro a la mitad:
 | 4. Timer | 750 × 2 µs | Pulso de 1.5 ms: el servo va a 90° |
 
 - **La variable `PWM` guarda el ángulo**, no el pulso, a pesar de su nombre.
-- **¿De dónde sale 5.56?** De 0° a 180° el pulso pasa de 250 a 1250 cuentas: (1250 − 250) / 180 ≈ 5.56 cuentas por grado.
+- **¿De dónde sale 5.56?** De 0° a 180° el pulso pasa de 250 a 1250 cuentas: (1250 − 250) / 180 ≈ 5.56 cuentas por grado. `(uint16_t)` descarta los decimales del resultado, porque el timer sólo admite enteros.
 - **`__HAL_TIM_SET_COMPARE`** cambia la duración del pulso. El timer aplica el valor en el siguiente periodo, sin interrumpir el pulso en curso.
-- **`map` multiplica antes de dividir.** Con enteros, dividir primero perdería los decimales y el resultado sería 0.
+- **`map` multiplica antes de dividir.** Con enteros se pierden los decimales: 2048 / 4095 da 0, y el ángulo sería 0 en casi todo el recorrido.
 
 ---
 
@@ -258,9 +261,9 @@ Siga un valor de principio a fin, con el potenciómetro a la mitad:
 | Síntoma | Causa probable | Qué revisar |
 | --- | --- | --- |
 | El servo no se mueve ni hace fuerza | Falta la alimentación o el GND común | Fuente de 5 V y GND unidos |
-| El servo tiembla en una posición fija | Ruido en la lectura, o fuente insuficiente | `Sampling Time` a 55.5 ciclos, fuente de 1 A o más, promediar lecturas |
+| El servo tiembla en una posición fija | Ruido en la lectura, o fuente insuficiente | `Sampling Time` del [ADC](/PerifericosBasicos/ADC/README.md#2-configuración-del-adc1) a 55.5 ciclos y código generado de nuevo, fuente de 1 A o más, promediar lecturas |
 | El servo se mueve solo, sin girar el potenciómetro | `PA0` está al aire | Pata **central** del potenciómetro en `PA0` |
-| Zumba en un extremo | El servo no alcanza ese ángulo y fuerza su tope | [Calibrar el servo](/PerifericosBasicos/PWM/README.md#calibrar-el-servo) |
+| Zumba en un extremo | El servo no alcanza ese ángulo y fuerza su tope | [Calibrar el servo](/PerifericosBasicos/PWM/README.md#calibrar-el-servo): los números que se ajustan son `5.56` y `250` |
 | La placa se reinicia al moverse el servo | Cae la tensión por su consumo | Alimentación separada para el servo |
 
 ---

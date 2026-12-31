@@ -91,7 +91,7 @@ Los cables van **cruzados**: lo que uno transmite, el otro lo recibe.
 └────────┘               └────────┘
 ```
 
-La computadora no tiene pines UART, por eso hace falta el **convertidor TTL a USB**. En ella, el texto se ve con una **terminal serie**, un programa como PuTTY.
+La computadora no tiene pines UART, por eso hace falta el **convertidor TTL a USB**. *TTL* se refiere a las señales de 0 a 3.3 V o 5 V que usan los microcontroladores. En ella, el texto se ve con una **terminal serie**, un programa como PuTTY.
 
 ### La Velocidad y el Formato
 
@@ -134,6 +134,9 @@ Ejemplo de convertidor sugerido:
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 Esta configuración es la base de **todos** los ejemplos. Cada modo agrega después sus propios ajustes (NVIC, DMA, GPIO).
 
 ### 1. Crear un Nuevo Proyecto
@@ -164,12 +167,12 @@ Se configurarán automáticamente los pines:
 - `PA9`: USART1_TX
 - `PA10`: USART1_RX
 
-El *pinout* debe quedar así:
+El *pinout* debe quedar así. Los pines `RCC_OSC_IN` y `RCC_OSC_OUT` son los del cristal externo:
 
 ![Pinout](/PerifericosBasicos/UART/images/Pinout.png)
 
 ### 3. Generar el Código
-Una vez aplicados también los ajustes del modo elegido, haga clic en el icono de la llave amarilla para generar el código base.  
+Una vez aplicados también los ajustes del modo elegido, haga clic en el icono del engranaje amarillo para generar el código base.  
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 4. Conexiones Físicas
@@ -221,6 +224,8 @@ En el modo bloqueante, las funciones `HAL_UART_Transmit` y `HAL_UART_Receive` **
 - Para el ejemplo de recepción: configure `PC13` como `GPIO_Output` (LED integrado de la Black Pill), haciendo clic sobre el pin en la vista `Pinout`.
 
 ### Estructura del Ejemplo de Transmisión
+
+Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
 
 El proyecto `UART_SendData` reúne los cuatro ejemplos de transmisión en funciones independientes (`Example_*`) que se llaman en secuencia desde el `while(1)`. Todas comparten un único buffer de texto, `buffer[32]`.
 
@@ -332,11 +337,26 @@ En el ejemplo:
 - **`strlen((char*)msg_basic)`**: cuántos bytes tiene. El `(char*)` es un **casteo**: `strlen()` espera caracteres (`char`) y el arreglo es de bytes (`uint8_t`). Ambos ocupan lo mismo; sólo se indica al compilador que los trate como caracteres.
 - **`HAL_MAX_DELAY`**: esperar sin límite de tiempo hasta terminar.
 
-[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) con la terminal abierta. El mensaje se ve así:
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) con la terminal abierta. El proyecto completo, con los cuatro ejemplos, muestra:
 
-![Result](/PerifericosBasicos/UART/images/HelloWorld.png)
+```
+=== Ejemplo Integral UART STM32 ===
+Hello World
+Numero uint8_t: 123
+Numero int: 65535
+Rojo:   65535
+Verde:  65535
+Amarillo: 65535
+Azul:   65535
+Hello World
+...
+```
 
-`\r\n` termina la línea: `\r` lleva el cursor al principio y `\n` baja a la línea siguiente. También se puede usar `\t`, una tabulación:
+`\r\n` termina la línea: `\r` lleva el cursor al principio y `\n` baja a la línea siguiente. Si falta `\r`, el texto baja en **escalera**:
+
+![Texto en escalera por falta de \r](/PerifericosBasicos/UART/images/HelloWorld.png)
+
+También se puede usar `\t`, una tabulación:
 
 ```C
 uint8_t msg_basic[] = "Hello\tWorld\r\n";
@@ -404,6 +424,8 @@ void Example_Colors(int number)
 
 >[!Note]
 > Cada secuencia ANSI ocupa varios bytes: `"\x1b[33mAmarillo: 65535\r\n\x1b[0m"` son 26 caracteres más el `'\0'`. Tenga en cuenta las secuencias de color al dimensionar el buffer.
+
+Los colores se ven así (la captura es de una versión anterior, que sólo imprimía el número):
 
 ![TerminalColor](/PerifericosBasicos/UART/images/TerminalCOlor.png)
 
@@ -641,7 +663,7 @@ Parámetros de `HAL_UART_Receive_IT`:
 HAL_UART_Receive_IT(
   *huart,     //Puntero al Handler del UART
   *pData,     //Puntero a los datos a recibir
-  Size,       //Tamaño de los datos a recibir
+  Size        //Tamaño de los datos a recibir
 );
 ```
 > **Ventaja**: el CPU no se bloquea y puede realizar otras tareas mientras se espera la recepción.
@@ -921,6 +943,8 @@ La HAL integra ambos en `HAL_UARTEx_ReceiveToIdle_DMA()`, que notifica mediante 
 
 El ejemplo es el mismo intérprete de comandos de la [recepción por interrupción con buffer circular](#recepción-por-interrupción-con-buffer-circular): `Procesar_Linea()` no cambia y el `while(1)` sólo agrega el descarte de datos tras un error. Lo que cambia es el productor.
 
+El fragmento muestra **sólo las diferencias** y no compila por separado. El código completo está en [`main.c`](/PerifericosBasicos/UART/UART_Receive_DMA/Core/Src/main.c).
+
 ```C
 /* USER CODE BEGIN PD */
 #define RX_BUF_SIZE   128U                 /* Potencia de 2 */
@@ -1036,7 +1060,7 @@ Los eventos **HT** y **TC** garantizan que `head` se actualice aunque llegue un 
 1. **Arranque**: `HAL_UARTEx_ReceiveToIdle_DMA()` se llama **una sola vez**. En modo circular la HAL no detiene el DMA al recibir el evento IDLE, por lo que no hay que volver a solicitar la recepción en el callback (a diferencia del modo por interrupción).
 2. **Productor (DMA)**: el DMA copia cada byte en `rx_buf` sin intervención del CPU. El CPU sólo se interrumpe en los eventos HT, TC e IDLE para actualizar `rx_head`.
 3. **Consumidor (`while(1)`)**: igual que en el modo por interrupción. `rx_head` y `rx_tail` usan el mismo arreglo, así que no hay copias intermedias.
-4. **Errores**: en modo DMA, la HAL del STM32F4 considera bloqueante **cualquier** error de recepción (por ejemplo, un *framing error* al desconectar el cable del convertidor TTL) y aborta el DMA. `HAL_UART_ErrorCallback()` reinicia la recepción, que vuelve a escribir desde la posición `0`; por eso el `while(1)` descarta lo que quedaba pendiente, incluida la línea a medias.
+4. **Errores**: en modo DMA, la HAL del STM32F4 considera bloqueante **cualquier** error de recepción (por ejemplo, un *framing error*, un byte sin su bit de parada, al desconectar el cable del convertidor TTL) y aborta el DMA. `HAL_UART_ErrorCallback()` reinicia la recepción, que vuelve a escribir desde la posición `0`; por eso el `while(1)` descarta lo que quedaba pendiente, incluida la línea a medias.
 
 >[!Warning]
 > El DMA **no sabe** dónde está `tail`: si el `while(1)` tarda demasiado en consumir, el DMA da la vuelta y sobrescribe datos no leídos sin generar ningún error. Elija `RX_BUF_SIZE` mayor que la cantidad de bytes que pueden llegar durante la tarea más larga del `while(1)`.

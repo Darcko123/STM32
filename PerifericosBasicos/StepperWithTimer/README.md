@@ -129,6 +129,9 @@ A 13 RPM: 60 000 000 / (4096 × 13) ≈ **1126 µs**.
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) con [los cambios para la Blue Pill](/PerifericosBasicos/HelloWorld/README.md#si-usa-una-blue-pill-stm32f103): microcontrolador `STM32F103C8T6`, HSE de 8 MHz y reloj a 72 MHz. En esta guía se llama `StepperMotorWithTimer`.
 
@@ -147,7 +150,7 @@ En `Timers` > `TIM1`, seleccione `Internal Clock` como `Clock Source`. Después,
 Así, el valor del contador es directamente el número de microsegundos transcurridos.
 
 ### 4. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 5. Conexiones Físicas
@@ -174,6 +177,16 @@ El motor se enchufa en el conector blanco del módulo. Sólo entra en una posici
 ## Ejemplo: Girar un Ángulo
 
 A continuación se explican las partes principales. El código completo está en [`main.c`](/PerifericosBasicos/StepperWithTimer/StepperMotorWithTimer/Core/Src/main.c).
+
+Son varias funciones largas, así que lo más sencillo es [importar el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto). Si parte de uno nuevo, copie de ese archivo el contenido de estas secciones en las mismas secciones del suyo:
+
+| Sección | Contenido |
+| --- | --- |
+| `USER CODE BEGIN PD` | Las constantes |
+| `USER CODE BEGIN PFP` | Los prototipos de las funciones |
+| `USER CODE BEGIN 2` | El arranque del timer |
+| `USER CODE BEGIN WHILE` | La secuencia de movimientos |
+| `USER CODE BEGIN 4` | Todas las funciones |
 
 ### Definiciones y Arranque
 
@@ -240,7 +253,7 @@ A pesar de su nombre, no guarda la velocidad: **hace la espera**. Hay que llamar
 
 ### Girar un Ángulo Exacto
 
-Esta función reúne todo lo anterior. Es la que usará normalmente:
+Esta función reúne todo lo anterior. Es la que conviene usar en sus programas:
 
 ```C
 void stepper_step_angle(float angle, int direction, int rpm)
@@ -262,6 +275,8 @@ void stepper_step_angle(float angle, int direction, int rpm)
 - **`+ 7`** equivale a retroceder una fila: (3 + 7) % 8 = 2. Así se invierte el giro sin usar números negativos.
 - **`static`** conserva `phase` entre llamadas, para continuar desde la última posición.
 
+Las dos primeras pruebas del programa no la usan: recorren la tabla con dos `for`, de 7 a 0 y de 0 a 7, para mostrar cómo se hace a mano.
+
 Ejemplos de uso:
 
 ```C
@@ -271,7 +286,7 @@ stepper_step_angle(180, COUNTER_CLOCKWISE, 5);    // 180° en sentido antihorari
 
 ### Usar Paso Completo
 
-El proyecto incluye también `stepper_full_drive(step)`, de 0 a 3, aunque el programa principal no la usa. Como `stepper_set_rpm` está calculada para medio paso, llámela **dos veces** por cada paso completo; de lo contrario, el motor intentará girar al doble de velocidad:
+El proyecto incluye también `stepper_full_drive(step)`, de 0 a 3, aunque el programa principal no la usa. Como `stepper_set_rpm` está calculada para medio paso, llámela **dos veces** por cada paso completo; de lo contrario, el motor intentará girar al doble de velocidad. Para probarlo, ponga este código dentro del `while (1)` en lugar del que hay:
 
 ```C
 for (int i = 0; i < 512; i++)       // 512 x 4 = 2048 pasos: una vuelta
@@ -297,6 +312,8 @@ reset_stepper_pins();
 3. Una vuelta horaria en 4 tramos de 90°, con una pausa de 1 s entre ellos.
 4. Una vuelta antihoraria, también en 4 tramos.
 
+Entre un movimiento y otro hay una pausa de 1 s, y de 3 s al terminar la secuencia. Si gira al revés, consulte la [solución de problemas](#solución-de-problemas).
+
 Los LEDs del módulo ULN2003 muestran qué bobinas están activas. A esta velocidad parecen todos encendidos.
 
 ---
@@ -317,7 +334,7 @@ Los LEDs del módulo ULN2003 muestran qué bobinas están activas. A esta veloci
 | El motor vibra, pero no gira | Demasiado rápido, o cables en otro orden | Bajar a 5 RPM; `PA1` a `PA4` con `IN1` a `IN4` |
 | No se mueve y los LEDs del módulo están apagados | Falta la alimentación o el GND común | Fuente de 5 V y GND unidos |
 | No se mueve y los LEDs no cambian | El programa está detenido en `delay()` | `HAL_TIM_Base_Start(&htim1)` antes del `while (1)` |
-| Gira al revés | Orden de las bobinas invertido | Cambiar `CLOCKWISE` por `COUNTER_CLOCKWISE` |
+| Gira al revés | Orden de las bobinas invertido | Invertir los cuatro cables: `PA1` a `IN4`, `PA2` a `IN3`, `PA3` a `IN2` y `PA4` a `IN1` |
 | Gira mucho más despacio de lo esperado | Reloj distinto de 72 MHz | `Clock Configuration` y `Prescaler` |
 | Pierde pasos con carga | Falta fuerza | Bajar la velocidad o usar paso completo |
 
@@ -326,7 +343,7 @@ Los LEDs del módulo ULN2003 muestran qué bobinas están activas. A esta veloci
 ## Consideraciones Importantes
 
 - **El programa se detiene mientras el motor gira.** Media vuelta a 13 RPM dura unos 2.3 s, durante los que no se atiende nada más. Para evitarlo, dé cada paso desde la [interrupción de un timer](/PerifericosBasicos/TimerInterrupt/README.md).
-- **El motor no sabe dónde está al encender.** Sólo cuenta pasos desde el arranque. Si necesita una posición absoluta, añada un interruptor de fin de carrera.
+- **El motor no sabe dónde está al encender.** Sólo cuenta pasos desde el arranque. Si necesita una posición absoluta, añada un **fin de carrera**: un interruptor que el mecanismo pulsa al llegar a un punto conocido.
 - **Los 4096 medios pasos por vuelta son aproximados.** La reducción real de muchos 28BYJ-48 no es exactamente 64:1, sino unos 63.7:1, y el error es de unos 2° por vuelta. Si lo nota, ajuste `STEPS_PER_REV` midiendo varias vueltas.
 - **A 5 V, este motor gira como mucho a unas 15 RPM.**
 

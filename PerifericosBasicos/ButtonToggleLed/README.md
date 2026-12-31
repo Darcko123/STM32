@@ -124,6 +124,9 @@ La HAL lo prepara al arrancar: no hay que configurar nada. El contador vuelve a 
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. En esta guía se llama `ButtonToggleLed`.
 
@@ -138,7 +141,7 @@ Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#pre
 - Configure `PB12` como `GPIO_Output`. Es el LED externo y se enciende con **nivel alto**.
 
 ### 4. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
 ### 5. Conexiones Físicas
@@ -166,6 +169,8 @@ En el esquema, `MCU_Pin` es `PB10`. La resistencia de 10 kΩ es una pull-down **
 
 En `main.c` del proyecto están las cuatro formas. La **4** es la activa y las demás están comentadas entre `/*` y `*/`. Para probar otra, comente la activa y quite los comentarios de la que quiera usar.
 
+El LED integrado está **encendido** al arrancar: su pin empieza en nivel bajo.
+
 Todas usan estas variables:
 
 ```C
@@ -179,7 +184,7 @@ const uint32_t longPressThreshold = 1000;   /* A partir de aquí la pulsación e
 /* USER CODE END PV */
 ```
 
-El código de cada forma va dentro del `while (1)`, en la sección `USER CODE BEGIN WHILE`.
+Si parte de un proyecto nuevo, elija una forma, copie sólo lo que hay **entre las llaves** de su `while (1)` y péguelo en `main.c`, justo después de la `{` del `while (1)` que ya existe. Los comentarios `USER CODE` ya existen en `main.c`: pegue las variables **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
 
 ### Forma 1: Lectura Básica
 
@@ -194,7 +199,7 @@ El código de cada forma va dentro del `while (1)`, en la sección `USER CODE BE
   }
 ```
 
-`HAL_GPIO_ReadPin` recibe el puerto y el pin, y devuelve su nivel. La pausa de 250 ms oculta el rebote, pero tiene dos inconvenientes: si mantiene el botón pulsado, el LED cambia cuatro veces por segundo; y, durante la pausa, el programa no puede hacer nada más.
+`HAL_GPIO_ReadPin` recibe el puerto y el pin, y devuelve su nivel. `PB10` es el pin 10 del puerto B: `GPIOB, GPIO_PIN_10`. La pausa de 250 ms oculta el rebote, pero tiene dos inconvenientes: si mantiene el botón pulsado, el LED cambia cuatro veces por segundo; y, durante la pausa, el programa no puede hacer nada más.
 
 ### Forma 2: Anti-Rebote por Tiempo
 
@@ -321,7 +326,7 @@ El LED cambia al **soltar** el botón, porque hasta entonces no se conoce la dur
 | El LED cambia solo, sin tocar el botón | El pin está al aire | `Pull-down` activada en `PB10` y código generado de nuevo |
 | El LED cambia sin parar | El programa ve el botón siempre pulsado | Orientación del botón (gírelo 90°) |
 | No ocurre nada al pulsar | El botón no llega a 3.3 V o está en otro pin | Conexiones de `PB10` y `3.3V` |
-| A veces una pulsación cuenta como dos | Rebote más largo de lo normal | Aumentar `debounceDelay` |
+| A veces una pulsación cuenta como dos | Rebote más largo de lo normal | Aumentar `debounceDelay`. La forma 4 sólo filtra el rebote al pulsar; si falla al soltar, añada `HAL_Delay(debounceDelay);` al final del bloque del flanco de bajada |
 | El LED externo no enciende | LED al revés o sin resistencia a `PB12` | Pata larga hacia la resistencia y pata corta a GND |
 
 ---

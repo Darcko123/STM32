@@ -148,6 +148,9 @@ Consultar el pin una y otra vez se llama ***polling*** (sondeo). Esta es la dife
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. En esta guía se llama `EXTI`.
@@ -192,11 +195,11 @@ En `System Core` > `NVIC` (o en la pestaña `NVIC` dentro de `GPIO`), habilite:
 - `PC13` → `GPIO_Output` (LED integrado, **activo en bajo**).
 - `PB10` → `GPIO_Output` (LED externo).
 
-Deje ambos en modo **Output Push-Pull** sin resistencias pull.
+Conserve los demás valores predeterminados. En `PC13`, cambie `GPIO output level` a **High** para que el LED integrado empiece apagado.
 
 ### 5. Generar el Código
 
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
@@ -217,9 +220,11 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 
 El proyecto de esta carpeta contiene el [callback con anti-rebote](#3-callback-con-anti-rebote). Las otras dos versiones son para comparar: use **una sola** a la vez, porque las tres definen la misma función.
 
+El código se escribe en `Core/Src/main.c`. Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)). Sin el callback, el programa compila, pero los botones no hacen nada.
+
 ### 1. Código Generado por STM32CubeIDE
 
-STM32CubeIDE genera automáticamente la configuración de los pines en `MX_GPIO_Init()` y los manejadores de interrupción en `stm32f4xx_it.c`. **No es necesario modificar estos archivos**, pero conviene entender qué hacen:
+STM32CubeIDE genera automáticamente la configuración de los pines en `MX_GPIO_Init()` y las funciones de interrupción (ISR) en `stm32f4xx_it.c`. **No es necesario modificar estos archivos**, pero conviene entender qué hacen:
 
 ```C
 /* main.c → MX_GPIO_Init() */
@@ -414,7 +419,7 @@ void HAL_GPIO_EXTI_Callback(
 - Cada pulsación del botón **KEY** cambia el LED integrado.
 - Cada pulsación del botón externo cambia el LED externo.
 
-El LED cambia al **pulsar**, no al soltar, y el `while (1)` está vacío.
+El LED cambia al **pulsar**, y el `while (1)` está vacío.
 
 ---
 
@@ -433,6 +438,7 @@ El LED cambia al **pulsar**, no al soltar, y el `while (1)` está vacío.
 | No ocurre nada al pulsar | El vector no está habilitado | Las dos casillas del [NVIC](#3-habilitar-las-interrupciones-en-el-nvic) |
 | Un botón funciona y el otro no | Pin, *pull* o flanco equivocados | [Configuración de los pines](#2-configuración-de-los-pines-exti) y conexiones |
 | El LED cambia varias veces por pulsación | Rebote | Usar el anti-rebote o aumentar `DEBOUNCE_MS` |
+| El LED cambia también al soltar | Los contactos rebotan al separarse, y el anti-rebote ya terminó | Aumentar `DEBOUNCE_MS` no basta: compruebe en el callback, con `HAL_GPIO_ReadPin()`, que el botón sigue pulsado, o añada un filtro en el circuito |
 | El LED cambia sin tocar el botón | El pin está al aire | `Pull-down` en `PB12` y código generado de nuevo |
 | El programa se queda bloqueado al pulsar | Hay un `HAL_Delay()` en el callback | Quitarlo y usar una bandera |
 | `KEY_Pin` no está declarado | Falta el `User Label` | Escribirlo y generar el código de nuevo |

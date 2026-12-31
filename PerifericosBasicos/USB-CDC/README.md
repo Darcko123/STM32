@@ -87,6 +87,9 @@ El protocolo USB es complejo. STM32CubeIDE añade al proyecto un **middleware**:
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6` con el cristal externo (**HSE**) habilitado. El reloj se cambiará en el paso 3. En esta guía se llama `USB-CDC`.
@@ -104,7 +107,7 @@ Se configurarán automáticamente los pines:
 Después, en la sección `Middleware`, seleccione `USB_DEVICE` y en `Class For FS IP` elija `Communication Device Class (Virtual Port Com)`. 
 ![USB Device](/PerifericosBasicos/USB-CDC/images/USB_Device.png)
 
-En la pestaña `Device Descriptors` se configuran los parámetros con los que la computadora identifica al dispositivo: el identificador del fabricante (VID), el del producto (PID) y las cadenas descriptivas. Puede conservar todos los valores predeterminados; en este proyecto sólo se cambió `PRODUCT_STRING`, el nombre con el que aparece el dispositivo:
+En la pestaña `Device Descriptors` se configuran los parámetros con los que la computadora identifica al dispositivo: el identificador del fabricante (VID), el del producto (PID) y las cadenas descriptivas. Puede conservar todos los valores predeterminados; en este proyecto sólo se cambió `PRODUCT_STRING`, el nombre del dispositivo:
 
 | Device Descriptor                   | Valor              |
 |-------------------------------------|--------------------|
@@ -157,7 +160,7 @@ Con los 100 MHz de las demás guías no es posible: el PLL no puede dar a la vez
 
 ### 4. Generar el Código
 
-Para el ejemplo final, configure también `PC13` como `GPIO_Output`: es el LED integrado. Después, haga clic en el icono de la llave amarilla para generar el código base.
+Para el ejemplo final, configure también `PC13` como `GPIO_Output`: es el LED integrado. Después, haga clic en el icono del engranaje amarillo para generar el código base.
 
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
@@ -169,6 +172,8 @@ Para el ejemplo final, configure también `PC13` como `GPIO_Output`: es el LED i
 ---
 
 ## Ejemplos
+
+Los comentarios `USER CODE` ya existen en `main.c`: pegue cada parte **entre** ellos, sin repetirlos ([dónde colocar el código](/PerifericosBasicos/HelloWorld/README.md#dónde-colocar-el-código)).
 
 ### Transmisión
 
@@ -194,7 +199,7 @@ uint8_t CDC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 La función devuelve:
 - `USBD_OK`: la transmisión se inició correctamente.
 - `USBD_BUSY`: aún hay una transmisión anterior en curso; los datos **no** se envían.
-- `USBD_FAIL`: el dispositivo todavía no ha sido configurado por la computadora.
+- `USBD_FAIL`: no se pudo enviar.
 
 Ejemplo de envío de una cadena cada segundo en `main.c`:
 
@@ -215,6 +220,8 @@ char *data = "Hola Mundo desde STM32 USB\r\n";
   */
 int main(void)
 {
+  /* ... inicialización generada por STM32CubeIDE ... */
+
   /* USER CODE BEGIN WHILE */
   while (1)
   {
@@ -247,6 +254,8 @@ uint8_t buffer[64];
 /* USER CODE END PV */
 ```
 
+`CDC_Receive_FS()` **ya existe** en `usbd_cdc_if.c`: modifíquela, no añada otra.
+
 **usbd_cdc_if.c**
 ```c
 /* USER CODE BEGIN PV */
@@ -265,6 +274,8 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   /* USER CODE END 6 */
 }
 ```
+
+Este paso todavía no muestra nada en la terminal: para ver lo recibido, detenga el programa con el depurador y consulte `buffer`, o siga con el [eco](#transmisión-y-recepción-eco-por-líneas).
 
 Esto funciona correctamente; sin embargo, si primero se recibe una cadena larga y posteriormente una más corta, la cadena corta sobrescribe solo el inicio del buffer y los **caracteres restantes de la cadena anterior permanecen al final**. Por ejemplo, al recibir `Hola Mundo` y luego `Adios`, el buffer contendrá `AdiosMundo`.
 
@@ -410,8 +421,9 @@ Puntos importantes:
 - Cada línea admite como máximo **63 caracteres**; los caracteres adicionales se descartan.
 - Si llega una nueva línea antes de que `main.c` haya enviado la anterior, lo recibido en ese intervalo se descarta.
 - Si el eco y el mensaje periódico coinciden, `CDC_Transmit_FS()` puede devolver `USBD_BUSY` y el segundo mensaje no se envía.
+- Si llegan varias líneas muy seguidas, por ejemplo al pegarlas, `bufferEco` puede cambiar antes de terminar de enviarse.
 
-Para líneas más largas o datos a mayor velocidad, se recomienda implementar un buffer circular.
+Para líneas más largas o datos a mayor velocidad, se recomienda implementar un [buffer circular](/PerifericosBasicos/UART/README.md#buffer-circular-ring-buffer).
 
 ---
 
@@ -429,8 +441,10 @@ Para líneas más largas o datos a mayor velocidad, se recomienda implementar un
 picocom --echo /dev/ttyACM0
 ```
 
+En Debian y Ubuntu se instala con `sudo apt install picocom`. Para salir, pulse `Ctrl` + `A` y después `Ctrl` + `X`.
+
 >[!Note]
-> Por defecto picocom no muestra lo que se escribe (no tiene eco local), por lo que el texto no aparece hasta presionar Enter. La opción `--echo` lo muestra mientras se escribe.
+> Por defecto, ni PuTTY ni picocom muestran lo que se escribe (no tienen eco local), por lo que el texto no aparece hasta presionar Enter. En picocom, la opción `--echo` lo muestra mientras se escribe.
 
 >[!Tip]
 > En Linux, si aparece un error de permisos al abrir el puerto, agregue su usuario al grupo `dialout` con `sudo usermod -aG dialout $USER` y vuelva a iniciar sesión.
@@ -441,9 +455,9 @@ Al escribir un texto y presionar Enter, la terminal mostrará el eco en amarillo
 
 ## Para Practicar
 
-1. Cambie `PRODUCT_STRING` por otro nombre y compruebe que aparece en la computadora.
+1. Cambie `PRODUCT_STRING` por otro nombre y búsquelo en la computadora. En Linux se ve con `sudo dmesg` al conectar la placa; en Windows, en el Administrador de dispositivos, en `Propiedades` > `Detalles` > `Descripción del dispositivo notificada por el bus`.
 2. Haga que el mensaje periódico incluya un contador: `Mensaje 1`, `Mensaje 2`...
-3. Encienda el LED al recibir `ON` y apáguelo al recibir `OFF`. Compare los textos con `strcmp()`.
+3. Encienda el LED al recibir `ON` y apáguelo al recibir `OFF`. Quite antes el `HAL_GPIO_TogglePin()` del mensaje periódico. Compare los textos con `strcmp()`.
 
 ---
 

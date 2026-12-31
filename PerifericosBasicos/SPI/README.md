@@ -142,6 +142,9 @@ El modo 0 es el más común, pero la hoja de datos del dispositivo tiene la últ
 
 ## Preparación del Proyecto
 
+>[!Tip]
+> Para probar el ejemplo sin crearlo, [importe el proyecto](/PerifericosBasicos/README.md#importar-un-proyecto) y pase a las conexiones físicas.
+
 ### 1. Crear un Nuevo Proyecto
 Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. En esta guía se llama `SPI_Loopback`.
 
@@ -184,10 +187,10 @@ Por último, en la pestaña `GPIO Settings` del SPI1, seleccione `PA6` y cambie 
 - Configure `PC13` como `GPIO_Output`. Es el LED integrado de la Black Pill y se enciende con **nivel bajo** (`GPIO_PIN_RESET`).
 
 ### 4. Generar el Código
-Haga clic en el icono de la llave amarilla para generar el código base.
+Haga clic en el icono del engranaje amarillo para generar el código base.
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
-Después, copie [ANSII_Codes.h](/Librerias/ANSII_Codes/ANSII_Codes.h) en `Core/Inc`. Contiene los códigos de color para la terminal.
+Después, copie [ANSII_Codes.h](/Librerias/ANSII_Codes/ANSII_Codes.h) en `Core/Inc`: basta con arrastrar el archivo a esa carpeta en el `Project Explorer`. Contiene los códigos de color para la terminal. En el proyecto de este repositorio ya está enlazado.
 
 ### 5. Conexiones Físicas
 
@@ -235,7 +238,7 @@ Es una función **bloqueante**: no regresa hasta terminar la transferencia o ago
 
 ### Código del Loopback
 
-Todo el código se escribe en `Core/Src/main.c`, entre los comentarios `USER CODE BEGIN` y `USER CODE END`. Lo que quede fuera **se borra** al volver a generar el código.
+Todo el código se escribe en `Core/Src/main.c`, entre los comentarios `USER CODE BEGIN` y `USER CODE END`. Esos comentarios, `main()` y `while (1)` ya existen: pegue cada trozo en su sección, sin repetirlos. Lo que quede fuera **se borra** al volver a generar el código.
 
 ```C
 /* USER CODE BEGIN Includes */
