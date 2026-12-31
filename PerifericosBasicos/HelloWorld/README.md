@@ -93,15 +93,13 @@ A esto se le llama **activo en bajo**.
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**, versión **1.19** o una anterior: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Elija la versión en la lista de la página de descarga.
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Elija la versión 1.19 en la lista de la página de descarga.
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible. Con una Blue Pill, consulte [los cambios necesarios](#si-usa-una-blue-pill-stm32f103).
 - **Programador/depurador**: ST-Link V2. Graba el programa en la placa y permite detenerlo para buscar errores (*depurar*).
 - **4 cables** para unir el ST-Link con la placa.
 
 >[!Important]
-> **Desde la versión 2.0, STM32CubeIDE ya no incluye STM32CubeMX**, la herramienta gráfica de configuración que usan todas las guías. Con la 1.19 todo está en un solo programa, como en las imágenes.
->
-> Si prefiere la 2.x, instale también [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) por separado: cree y configure ahí el proyecto, elija `STM32CubeIDE` como `Toolchain / IDE` en `Project Manager`, genere el código e impórtelo en STM32CubeIDE. Los valores de las guías son los mismos.
+> **Use la versión 1.19, no la más reciente.** Es la versión fijada para todos los proyectos de este repositorio. Desde la 2.0, STM32CubeIDE ya no incluye STM32CubeMX, la herramienta gráfica de configuración que usan todas las guías.
 
 ---
 
@@ -369,7 +367,7 @@ Al escribir `72` en `HCLK`, STM32CubeMX ajusta el PLL y deja el bus APB1 a 36 MH
 | El LED no parpadea nunca, aunque el código es correcto | El cristal no arranca o su frecuencia es incorrecta, y el programa se detiene en `Error_Handler` | Frecuencia del `HSE` en el [paso 5](#5-configurar-la-velocidad-del-reloj) |
 | La consola muestra `error:` y no se carga nada | Hay un error al escribir o pegar el código | La primera línea con `error:`: indica el archivo y la línea. Lo habitual es un `;` o una llave `}` que falta o sobra |
 | Su código desapareció | Estaba fuera de las secciones `USER CODE` | [Dónde colocar el código](#dónde-colocar-el-código) |
-| No aparece `STM32 Project`, o el `.ioc` no se abre como en las imágenes | Usa STM32CubeIDE 2.x | [Componentes requeridos](#componentes-requeridos) |
+| No aparece `STM32 Project`, o el `.ioc` no se abre como en las imágenes | Usa STM32CubeIDE 2.x | Instale la versión 1.19: [componentes requeridos](#componentes-requeridos) |
 | STM32CubeIDE rechaza el chip por no ser original | Algunas placas económicas llevan un microcontrolador clónico | Instale [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) y grabe con él el archivo `.elf` de la carpeta `Debug` del proyecto |
 
 ---

@@ -131,7 +131,7 @@ El modo 0 es el más común, pero la hoja de datos del dispositivo tiene la últ
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Convertidor TTL a USB**, para ver los resultados en una terminal serie.

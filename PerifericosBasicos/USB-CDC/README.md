@@ -78,7 +78,7 @@ El protocolo USB es complejo. STM32CubeIDE añade al proyecto un **middleware**:
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Cable USB** para conectar el puerto USB-C de la placa a la computadora. Debe ser un cable de **datos**: algunos sólo sirven para cargar.

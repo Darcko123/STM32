@@ -94,7 +94,7 @@ El contador empieza en **0**. Para dar 2000 cuentas va de 0 a **1999**, así que
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **3 LEDs** de cualquier color.

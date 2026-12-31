@@ -113,7 +113,7 @@ La HAL lo prepara al arrancar: no hay que configurar nada. El contador vuelve a 
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **1 botón/pulsador**.

@@ -89,7 +89,7 @@ Con el resultado se busca el carácter en una tabla. El recorrido completo tarda
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F103C8T6 (Blue Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Teclado matricial 4x4** de 8 pines.

@@ -117,7 +117,7 @@ A 13 RPM: 60 000 000 / (4096 × 13) ≈ **1126 µs**.
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F103C8T6 (Blue Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Motor a pasos 28BYJ-48** de 5 V.

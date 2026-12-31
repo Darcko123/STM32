@@ -49,7 +49,7 @@ Estas guías combinan varios periféricos en un pequeño proyecto:
 
 ## Qué Necesita
 
-- **STM32CubeIDE 1.19** o una versión anterior: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Es gratuito. La versión 2.x ya no incluye la herramienta de configuración: consulte [qué hacer en ese caso](./HelloWorld/README.md#componentes-requeridos).
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Es gratuito. Es la versión fijada para todos los proyectos; [no use la 2.x](./HelloWorld/README.md#componentes-requeridos).
 - **Una placa**: la **Black Pill** (STM32F411CEU6) sirve para la mayoría de las guías. Algunas usan la **Blue Pill** (STM32F103C8T6).
 - **ST-Link V2**, para cargar los programas en la placa.
 - **Convertidor TTL a USB**, para ver texto en la computadora (a partir de la guía de UART).
@@ -98,7 +98,7 @@ Términos que aparecen en casi todas las guías.
 | Término | Significado |
 | --- | --- |
 | **HAL** | Biblioteca de STMicroelectronics con funciones para manejar el hardware |
-| **STM32CubeMX** | Herramienta gráfica, incluida en STM32CubeIDE hasta la versión 1.19, que genera el código de configuración. Se abre con el archivo `.ioc` |
+| **STM32CubeMX** | Herramienta gráfica, incluida en STM32CubeIDE 1.19, que genera el código de configuración. Se abre con el archivo `.ioc` |
 | **Handle** (manejador) | Variable que representa un periférico, como `huart1` o `htim2`. Se pasa a las funciones de la HAL con `&` delante |
 | **Depurar** (*debug*) | Ejecutar el programa paso a paso desde la computadora para encontrar errores |
 | **Driver** (controlador) | En la computadora, el programa que le permite usar un dispositivo. En un circuito, el chip que entrega la corriente que un pin no puede dar |

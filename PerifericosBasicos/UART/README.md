@@ -121,7 +121,7 @@ Para enviar un **número** como texto primero hay que convertirlo en caracteres.
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)  
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)  
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.  
 - **Programador/depurador**: ST-Link V2.  
 - **Convertidor TTL a USB**, con señales de **3.3 V**. Si tiene un selector de 3.3 V y 5 V, póngalo en 3.3 V.

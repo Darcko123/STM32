@@ -130,7 +130,7 @@ STM32/
 
 ## **Requisitos Previos**
 
-- STM32CubeIDE o cualquier entorno compatible con STM32.
+- STM32CubeIDE **1.19**, la versión fijada para todos los proyectos.
 - Microcontrolador STM32 (dependiendo del ejemplo o librería).
 - Conocimiento básico de C y sistemas embebidos.
 

@@ -81,7 +81,7 @@ $$y = \frac{(x - x_{min}) \times (y_{max} - y_{min})}{x_{max} - x_{min}} + y_{mi
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F103C8T6 (Blue Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **1 servomotor** de 50 Hz (SG90, MG90S...).

@@ -136,7 +136,7 @@ Un potenciómetro de 10 kΩ necesita un tiempo largo. **55.5 ciclos** es un buen
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE 1.19**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
 - **Placa de desarrollo**: STM32F103C8T6 (Blue Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Convertidor TTL a USB**, para ver los resultados en una terminal serie.
