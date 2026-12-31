@@ -4,8 +4,7 @@
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
 [![UART](https://img.shields.io/badge/Protocol-UART-yellow)](https://es.wikipedia.org/wiki/Universal_Asynchronous_Receiver-Transmitter)
 
-Este documento presenta una guía completa para la implementación de la comunicación **UART (Universal Asynchronous Receiver/Transmitter)** en microcontroladores **STM32**, utilizando **STM32CubeIDE**.  
-La guía está organizada por **modo de operación** (bloqueante, interrupción y DMA). Cada modo indica primero la configuración necesaria en STM32CubeMX y después los ejemplos de transmisión y recepción, incluyendo el uso de un buffer circular.
+Guía para enviar y recibir texto entre un **STM32** y la computadora con **UART**. Es la forma más sencilla de ver qué está haciendo un programa, y también la usan muchos módulos, como los Bluetooth y los GPS.
 
 ---
 
@@ -14,13 +13,17 @@ La guía está organizada por **modo de operación** (bloqueante, interrupción 
 - [Comunicación UART en STM32](#comunicación-uart-en-stm32)
   - [Índice](#índice)
   - [Descripción General](#descripción-general)
-  - [Características Principales](#características-principales)
+  - [Conceptos Básicos](#conceptos-básicos)
+    - [¿Qué es UART?](#qué-es-uart)
+    - [La Velocidad y el Formato](#la-velocidad-y-el-formato)
+    - [Texto y Bytes](#texto-y-bytes)
   - [Componentes Requeridos](#componentes-requeridos)
-  - [Configuración Común del Proyecto en STM32CubeIDE](#configuración-común-del-proyecto-en-stm32cubeide)
+  - [Preparación del Proyecto](#preparación-del-proyecto)
     - [1. Crear un Nuevo Proyecto](#1-crear-un-nuevo-proyecto)
     - [2. Configuración del USART1](#2-configuración-del-usart1)
     - [3. Generar el Código](#3-generar-el-código)
     - [4. Conexiones Físicas](#4-conexiones-físicas)
+    - [5. Configurar la Terminal Serie](#5-configurar-la-terminal-serie)
     - [Resumen de Configuración por Ejemplo](#resumen-de-configuración-por-ejemplo)
   - [Modo Bloqueante (Polling)](#modo-bloqueante-polling)
     - [Configuración en STM32CubeIDE](#configuración-en-stm32cubeide)
@@ -36,17 +39,13 @@ La guía está organizada por **modo de operación** (bloqueante, interrupción 
     - [Recepción por Interrupción](#recepción-por-interrupción)
     - [Buffer Circular (Ring Buffer)](#buffer-circular-ring-buffer)
     - [Recepción por Interrupción con Buffer Circular](#recepción-por-interrupción-con-buffer-circular)
-      - [Implementación](#implementación)
-      - [Explicación del Funcionamiento](#explicación-del-funcionamiento)
   - [Modo DMA](#modo-dma)
     - [Configuración en STM32CubeIDE](#configuración-en-stm32cubeide-2)
     - [Recepción por DMA Circular con Detección de IDLE](#recepción-por-dma-circular-con-detección-de-idle)
-      - [¿Por qué no basta con `HAL_UART_Receive_DMA`?](#por-qué-no-basta-con-hal_uart_receive_dma)
-      - [Implementación](#implementación-1)
-      - [Eventos de `HAL_UARTEx_RxEventCallback`](#eventos-de-hal_uartex_rxeventcallback)
-      - [Explicación del Funcionamiento](#explicación-del-funcionamiento-1)
     - [Transmisión por DMA](#transmisión-por-dma)
   - [Comparación de Modos](#comparación-de-modos)
+  - [Para Practicar](#para-practicar)
+  - [Solución de Problemas](#solución-de-problemas)
   - [Consideraciones Importantes](#consideraciones-importantes)
   - [Estructura del Directorio](#estructura-del-directorio)
   - [Licencia](#licencia)
@@ -55,24 +54,68 @@ La guía está organizada por **modo de operación** (bloqueante, interrupción 
 
 ## Descripción General
 
-El objetivo de este tutorial es guiar paso a paso en la configuración del entorno de desarrollo, la generación del código base con **STM32CubeIDE** y la implementación de diversas formas de comunicación UART utilizando las funciones de la capa de abstracción de hardware (HAL).  
+La HAL ofrece tres maneras de usar la UART. Esta guía las explica por orden de dificultad:
 
-Actualmente se cubren los siguientes apartados:
-- **Modo bloqueante**: transmisión (básica, numérica, con casteo y con colores ANSI) y recepción.
-- **Modo por interrupción**: transmisión no bloqueante, recepción de bloques fijos y recepción con buffer circular.
-- **Modo DMA**: recepción por DMA circular con detección de IDLE y transmisión no bloqueante.
+| Modo | Cómo funciona | Cuándo usarlo |
+| --- | --- | --- |
+| [Bloqueante](#modo-bloqueante-polling) | El programa espera a que se envíen o lleguen todos los datos | Para empezar y para mensajes sencillos |
+| [Interrupción](#modo-por-interrupción-it) | El programa sigue, y el hardware avisa de cada byte | Cuando el programa tiene más tareas |
+| [DMA](#modo-dma) | Un circuito aparte copia los datos y avisa al final | Con muchos datos o a alta velocidad |
+
+**Si es su primera vez, lea sólo hasta el final del modo bloqueante.** Con eso basta para seguir las demás guías. Vuelva a los otros modos cuando los necesite.
+
+**Antes de empezar** conviene haber completado el [Blink](/PerifericosBasicos/HelloWorld/README.md). Para el modo por interrupción, lea antes la guía de [EXTI](/PerifericosBasicos/EXTI/README.md#conceptos-básicos), que explica qué es una interrupción.
 
 ---
 
-## Características Principales
+## Conceptos Básicos
 
-- ✅ Configuración completa del protocolo UART, indicando qué requiere cada modo en STM32CubeMX.
-- ✅ Ejemplos funcionales de transmisión y recepción.  
-- ✅ Buffer circular (ring buffer) para recepción de mensajes de longitud variable.
-- ✅ Recepción por DMA circular + IDLE con `HAL_UARTEx_ReceiveToIdle_DMA`.
-- ✅ Transmisión no bloqueante con `HAL_UART_Transmit_IT` y `HAL_UART_Transmit_DMA`.
-- ✅ Comparación entre modos bloqueante, interrupción y DMA.  
-- ✅ Compatible con cualquier microcontrolador STM32 que disponga de USART/UART.
+### ¿Qué es UART?
+
+**UART** (*Universal Asynchronous Receiver/Transmitter*) es un protocolo para comunicar **dos dispositivos** con dos cables de datos y una referencia común:
+
+| Pin | Función |
+| --- | --- |
+| **TX** (*transmit*) | Por aquí **salen** los datos |
+| **RX** (*receive*) | Por aquí **entran** los datos |
+| **GND** | Referencia común. Sin ella, la comunicación falla |
+
+Los cables van **cruzados**: lo que uno transmite, el otro lo recibe.
+
+```
+  STM32                Convertidor TTL a USB            Computadora
+┌────────┐               ┌────────┐
+│     TX ├──────────────>│ RX     │
+│     RX │<──────────────┤ TX     ├────── cable USB ──────> Terminal serie
+│    GND ├───────────────┤ GND    │
+└────────┘               └────────┘
+```
+
+La computadora no tiene pines UART, por eso hace falta el **convertidor TTL a USB**. En ella, el texto se ve con una **terminal serie**, un programa como PuTTY.
+
+### La Velocidad y el Formato
+
+No hay un cable de reloj, así que ambos lados deben acordar de antemano:
+
+- **La velocidad**, en **baudios** (*baud rate*): bits por segundo. Lo habitual es **115200**.
+- **El formato** de cada byte. Lo habitual es **8N1**: 8 bits de datos, sin paridad (*None*) y 1 bit de parada.
+
+Con 8N1, cada byte viaja con un bit de inicio y otro de parada: 10 bits en total.
+
+```
+ reposo │inicio│ 8 bits de datos │parada│ reposo
+ ‾‾‾‾‾‾‾└──────┘ d0 d1 ... d6 d7 ┌──────‾‾‾‾‾‾‾
+```
+
+A 115200 baudios, un byte tarda 10 / 115200 s, unos **87 µs**. Si las velocidades no coinciden, en la terminal aparecen símbolos extraños.
+
+### Texto y Bytes
+
+La UART transmite **bytes**. Un texto es una secuencia de bytes: cada letra es un número, por ejemplo `'A'` es 65.
+
+En C, un texto termina con un byte de valor 0, que se escribe `'\0'`. Sirve para saber dónde acaba y ocupa un lugar en el arreglo, aunque no se transmita. `strlen()` cuenta los caracteres que hay **antes** de él.
+
+Para enviar un **número** como texto primero hay que convertirlo en caracteres. De eso se encarga `snprintf()`.
 
 ---
 
@@ -81,29 +124,29 @@ Actualmente se cubren los siguientes apartados:
 - **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)  
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.  
 - **Programador/depurador**: ST-Link V2.  
-- **Fuente de alimentación**: 5 V.  
-- **Convertidor TTL a USB** (cualquier modelo es válido).  
+- **Convertidor TTL a USB**, con señales de **3.3 V**. Si tiene un selector de 3.3 V y 5 V, póngalo en 3.3 V.
+- **3 cables** para unirlo con la placa.
 
 Ejemplo de convertidor sugerido:
 ![TTL_A_USB](/PerifericosBasicos/UART/images/TTL_USB.png)
 
 ---
 
-## Configuración Común del Proyecto en STM32CubeIDE
+## Preparación del Proyecto
 
 Esta configuración es la base de **todos** los ejemplos. Cada modo agrega después sus propios ajustes (NVIC, DMA, GPIO).
 
 ### 1. Crear un Nuevo Proyecto
-Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj.
+Siga los pasos del tutorial [Blink](/PerifericosBasicos/HelloWorld/README.md#preparación-del-proyecto) para crear un nuevo proyecto para el `STM32F411CEU6`, incluyendo la configuración de reloj a 100 MHz. El nombre de cada proyecto está en la [estructura del directorio](#estructura-del-directorio).
 
 ### 2. Configuración del USART1
-- Para la configuración del pin acceder a  `Pinout & Configuration` > `Connectivity` > `USART1`.
-- En `Mode`, cambiar de `Disable` a `Asynchronous`.
+- Acceda a `Pinout & Configuration` > `Connectivity` > `USART1`.
+- En `Mode`, cambie de `Disable` a `Asynchronous`.
 
 >[!Note]
-> El microcontrolador `STM32F411CEU6` no dispone de UART nativo, únicamente **USART**. Este protocolo admite comunicación síncrona, pero en este tutorial se emplea en modo asíncrono, funcionando como UART.
+> En el `STM32F411CEU6` el periférico se llama **USART**. La `S` indica que también admite una comunicación con reloj (síncrona). En modo `Asynchronous` funciona como una UART normal.
 
-Parámetros predeterminados:
+Conserve los parámetros predeterminados:
 
 **Basic Parameters**
 - `Baud Rate`: 115200
@@ -117,11 +160,11 @@ Parámetros predeterminados:
 
 ![Parameter Settings](/PerifericosBasicos/UART/images/ParameterSettings.png)
 
-Adicionalmente se configurarán automáticamente los pines `PA9` y `PA10` como:
+Se configurarán automáticamente los pines:
 - `PA9`: USART1_TX
 - `PA10`: USART1_RX
 
-De manera que el pinout quedaría de la siguiente manera:
+El *pinout* debe quedar así:
 
 ![Pinout](/PerifericosBasicos/UART/images/Pinout.png)
 
@@ -131,11 +174,28 @@ Una vez aplicados también los ajustes del modo elegido, haga clic en el icono d
 
 ### 4. Conexiones Físicas
 
+Realice las conexiones con la placa **desconectada** de la alimentación.
+
 | STM32F411 | TTL |
 | --------- | --- |
 | `PA9` TX  | RX  |
 | `PA10` RX | TX  |
 | `GND`     | GND |
+
+>[!Warning]
+> No conecte el pin `5V` ni el `3.3V` del convertidor si la placa ya se alimenta con el ST-Link o por USB.
+
+### 5. Configurar la Terminal Serie
+
+1. Conecte el convertidor a la computadora y averigüe qué puerto le corresponde:
+   - **Windows**: en `Administrador de dispositivos` > `Puertos (COM y LPT)`, por ejemplo `COM3`.
+   - **Linux**: suele ser `/dev/ttyUSB0`.
+2. Abra una terminal serie, por ejemplo [PuTTY](https://www.chiark.greenend.org.uk/~sgtatham/putty/).
+3. Elija `Serial`, escriba el puerto y ponga **115200** en `Speed`, la misma velocidad que en STM32CubeIDE:
+
+![SerialTerminal](/PerifericosBasicos/UART/images/SerialTerminal.png)
+
+4. Pulse `Open`. Se abre una ventana vacía: ahí aparecerá el texto.
 
 ### Resumen de Configuración por Ejemplo
 
@@ -157,8 +217,8 @@ En el modo bloqueante, las funciones `HAL_UART_Transmit` y `HAL_UART_Receive` **
 
 ### Configuración en STM32CubeIDE
 
-- Sólo se requiere la [configuración común](#configuración-común-del-proyecto-en-stm32cubeide). El modo bloqueante **no** usa interrupciones ni DMA.
-- Para el ejemplo de recepción: configurar `PC13` como `GPIO_Output` (LED integrado de la Black Pill), haciendo clic sobre el pin en la vista `Pinout`.
+- Sólo se requiere la [preparación del proyecto](#preparación-del-proyecto). El modo bloqueante **no** usa interrupciones ni DMA.
+- Para el ejemplo de recepción: configure `PC13` como `GPIO_Output` (LED integrado de la Black Pill), haciendo clic sobre el pin en la vista `Pinout`.
 
 ### Estructura del Ejemplo de Transmisión
 
@@ -254,8 +314,6 @@ void Example_BasicText(void)
 }
 ```
 
-`strlen()` espera un `char *`, por eso `msg_basic` (`uint8_t[]`) se castea a `(char*)`.
-
 Parámetros de `HAL_UART_Transmit`:
 
 ```C
@@ -267,9 +325,28 @@ HAL_UART_Transmit(
     );
 ```
 
+En el ejemplo:
+
+- **`&huart1`**: el USART1. `huart1` es la variable que lo representa (*handle*), y la crea STM32CubeIDE.
+- **`msg_basic`**: el texto que se envía.
+- **`strlen((char*)msg_basic)`**: cuántos bytes tiene. El `(char*)` es un **casteo**: `strlen()` espera caracteres (`char`) y el arreglo es de bytes (`uint8_t`). Ambos ocupan lo mismo; sólo se indica al compilador que los trate como caracteres.
+- **`HAL_MAX_DELAY`**: esperar sin límite de tiempo hasta terminar.
+
+[Cargue el programa en la placa](/PerifericosBasicos/HelloWorld/README.md#cargar-el-programa-en-la-placa) con la terminal abierta. El mensaje se ve así:
+
+![Result](/PerifericosBasicos/UART/images/HelloWorld.png)
+
+`\r\n` termina la línea: `\r` lleva el cursor al principio y `\n` baja a la línea siguiente. También se puede usar `\t`, una tabulación:
+
+```C
+uint8_t msg_basic[] = "Hello\tWorld\r\n";
+```
+
+![HelloWordTab](/PerifericosBasicos/UART/images/HelloWorldTab.png)
+
 ### Transmisión de Números
 
-Para enviar números se usa `snprintf()` para convertirlos a cadena en `buffer`. A diferencia de `sprintf()`, recibe el tamaño del buffer y nunca escribe fuera de él:
+`snprintf()` funciona como `printf()`, pero escribe el texto en un arreglo en lugar de mostrarlo. Donde pone `%d` coloca el número:
 
 ```C
 /**
@@ -283,29 +360,7 @@ void Example_SendNumber_U8(uint8_t number)
 ```
 
 >[!Warning]
-> El buffer debe tener espacio para **todos** los caracteres más el terminador `'\0'`. Por ejemplo, `"Numero uint8_t: 123\r\n"` ocupa 22 bytes: con `sprintf()` y un buffer más pequeño se escribiría fuera del arreglo, corrompiendo otras variables sin ningún aviso.
-
-Configure una terminal serial con los mismos parámetros de STM32MX (por ejemplo, PuTTY).  
-
-![SerialTerminal](/PerifericosBasicos/UART/images/SerialTerminal.png)
-
->[!Note]
->El puerto cambiará dependiendo de cada dispositivo. Ingresar a `Administrador de dispositivos` > `Puertos (COM y LPT)` y verificar el puerto en el que aparece `USB Serial Port`
-
-Resultado:  
-![Result](/PerifericosBasicos/UART/images/HelloWorld.png)
-
-Recordar además que, como en C, se pueden agregar tabulaciones, saltos de línea y regreso al inicio de la línea, con las secuencias `\t`, `\n` y `\r`.
-
-De manera que modificando un poco el código, el mensaje básico podría quedar:
-
-```C
-uint8_t msg_basic[] = "Hello\tWorld\r\n";
-```
-
-Y en terminal se podría ver:
-
-![HelloWordTab](/PerifericosBasicos/UART/images/HelloWorldTab.png)
+> El buffer debe tener espacio para **todos** los caracteres más el terminador `'\0'`. Por ejemplo, `"Numero uint8_t: 123\r\n"` ocupa 22 bytes. `snprintf()` recibe el tamaño del buffer y nunca escribe fuera de él: si el texto no cabe, lo recorta. `sprintf()` no lo comprueba y podría dañar otras variables, así que conviene evitarla.
 
 ### Transmisión de Datos con Casteo
 
@@ -324,7 +379,7 @@ void Example_SendNumber_Int(int number)
 
 ### Transmisión con Colores en Terminal
 
-Se pueden agregar colores utilizando las secuencias ANSI definidas en `/* USER CODE BEGIN PD */`. Cada línea termina con `ANSI_COLOR_RESET` para que la terminal regrese a su color normal:
+Las **secuencias ANSI** son códigos que la terminal no muestra, sino que interpreta como órdenes: por ejemplo, `\x1b[31m` cambia el texto a rojo. Están definidas en `/* USER CODE BEGIN PD */`. Cada línea termina con `ANSI_COLOR_RESET` para que la terminal regrese a su color normal:
 
 ```C
 /**
@@ -355,7 +410,7 @@ void Example_Colors(int number)
 
 ### Recepción Bloqueante
 
-La recepción UART permite al microcontrolador recibir información enviada por otro dispositivo (por ejemplo, una PC, otro microcontrolador o un módulo Bluetooth). En el modo bloqueante, el microcontrolador **espera activamente** hasta que todos los datos han sido recibidos o hasta que se cumpla el tiempo de espera especificado.
+El proyecto `UART_Receive` espera a que lleguen **5 bytes**, cambia el LED y los devuelve a la terminal (**eco**). Mientras espera, el programa no hace nada más.
 
 ```C
 /* USER CODE BEGIN PV */
@@ -397,26 +452,28 @@ HAL_UART_Receive(
   );
 ```
 
+**Resultado**: escriba cinco letras en la terminal. PuTTY envía cada tecla al pulsarla y no la muestra; al llegar la quinta, aparecen las cinco juntas y cambia el LED.
+
 >[!Warning]
 >Este método es bloqueante: el programa se detiene hasta que se recibe la cantidad de datos indicada.
 > No es recomendable para aplicaciones en tiempo real o con múltiples tareas concurrentes.
 >
-> Además, los bytes que lleguen mientras el CPU **no** está dentro de `HAL_UART_Receive` (por ejemplo, durante un `HAL_Delay`) se pueden perder por *overrun*: el registro de datos solo guarda un byte. El propio eco también bloquea: transmitir 5 bytes a 115200 baudios tarda ~430 µs. Por eso el ejemplo no usa retardos y transmite exactamente los 5 bytes recibidos en lugar de usar `strlen`, ya que el buffer no termina en `'\0'`.
+> Además, los bytes que lleguen mientras el CPU **no** está dentro de `HAL_UART_Receive` (por ejemplo, durante un `HAL_Delay`) se pueden perder. Es un error de ***overrun***: el USART sólo guarda un byte y el nuevo llega antes de leer el anterior. El propio eco también bloquea: transmitir 5 bytes a 115200 baudios tarda ~430 µs. Por eso el ejemplo no usa retardos y transmite exactamente los 5 bytes recibidos en lugar de usar `strlen`, ya que el buffer no termina en `'\0'`.
 >
-> Ojo: la mayoría de las terminales añaden `\r\n` al enviar, y esos bytes cuentan dentro de los 5. Si se envía `hola1\r\n`, `\r` y `\n` llegan durante el eco: el `\n` puede perderse y el `\r` queda como primer byte del siguiente bloque.
+> Ojo: algunas terminales envían la línea completa y añaden `\r\n` al enviar, y esos bytes cuentan dentro de los 5. Si se envía `hola1\r\n`, `\r` y `\n` llegan durante el eco: el `\n` puede perderse y el `\r` queda como primer byte del siguiente bloque.
 
 ---
 
 ## Modo por Interrupción (IT)
 
-En el modo por interrupción, las funciones `HAL_UART_Transmit_IT` y `HAL_UART_Receive_IT` **inician** la operación y regresan de inmediato. El USART genera una interrupción por cada byte; la HAL lo atiende en segundo plano y, al terminar el bloque completo, llama a un *callback* (`HAL_UART_TxCpltCallback` o `HAL_UART_RxCpltCallback`). El CPU queda libre para otras tareas mientras tanto.
+En el modo por interrupción, las funciones `HAL_UART_Transmit_IT` y `HAL_UART_Receive_IT` **inician** la operación y regresan de inmediato. El USART genera una interrupción por cada byte; la HAL lo atiende en segundo plano y, al terminar el bloque completo, llama a un ***callback***: una función que usted escribe para responder al aviso (`HAL_UART_TxCpltCallback` al enviar o `HAL_UART_RxCpltCallback` al recibir). El CPU queda libre para otras tareas mientras tanto.
 
 ### Configuración en STM32CubeIDE
 
-Partiendo de la [configuración común](#configuración-común-del-proyecto-en-stm32cubeide):
+Partiendo de la [preparación del proyecto](#preparación-del-proyecto):
 
-1. **NVIC**: en `Pinout & Configuration` > `Connectivity` > `USART1` > `NVIC Settings`, habilitar `USART1 global interrupt` ✅.
-2. **GPIO** (sólo para los ejemplos de recepción): configurar `PC13` como `GPIO_Output`.
+1. **NVIC**: en `Pinout & Configuration` > `Connectivity` > `USART1` > `NVIC Settings`, habilite `USART1 global interrupt` ✅.
+2. **GPIO** (sólo para los ejemplos de recepción): configure `PC13` como `GPIO_Output`.
 
 >[!Important]
 > Sin `USART1 global interrupt` las funciones `_IT` regresan `HAL_OK`, pero la interrupción nunca se atiende: los callbacks no se ejecutan, la recepción nunca termina y, en transmisión, el USART se queda en estado ocupado (`HAL_BUSY`) para siempre.
@@ -811,17 +868,17 @@ Con **DMA (Direct Memory Access)** un controlador dedicado copia los bytes entre
 
 ### Configuración en STM32CubeIDE
 
-Partiendo de la [configuración común](#configuración-común-del-proyecto-en-stm32cubeide):
+Partiendo de la [preparación del proyecto](#preparación-del-proyecto):
 
 **1. NVIC**
 
-- En `Connectivity` > `USART1` > `NVIC Settings`, habilitar `USART1 global interrupt` ✅. Es **obligatorio** aunque se use DMA:
+- En `Connectivity` > `USART1` > `NVIC Settings`, habilite `USART1 global interrupt` ✅. Es **obligatorio** aunque se use DMA:
   - En recepción, el evento **IDLE** llega por la interrupción del USART, no por la del DMA.
   - En transmisión, la HAL marca el fin del envío (y vuelve `gState` a `READY`) en la interrupción del USART. Sin ella, `UART_Send()` se queda esperando para siempre.
 
 **2. DMA Settings**
 
-En `Connectivity` > `USART1` > `DMA Settings`, presionar `Add` una vez por cada dirección que se vaya a usar:
+En `Connectivity` > `USART1` > `DMA Settings`, presione `Add` una vez por cada dirección que se vaya a usar:
 
 | Parámetro | `USART1_RX` (recepción) | `USART1_TX` (transmisión) |
 | --- | --- | --- |
@@ -837,11 +894,11 @@ Al agregar cada DMA, CubeMX habilita automáticamente su interrupción (`DMA2 st
 
 **3. Orden de inicialización**
 
-- En `Project Manager` > `Advanced Settings` > `Generated Function Calls`, verificar que `MX_DMA_Init` aparezca **antes** que `MX_USART1_UART_Init`. Algunas versiones de CubeMX generan el orden inverso y entonces el DMA no funciona; el orden se cambia con las flechas de esa lista.
+- En `Project Manager` > `Advanced Settings` > `Generated Function Calls`, verifique que `MX_DMA_Init` aparezca **antes** que `MX_USART1_UART_Init`. Algunas versiones de CubeMX generan el orden inverso y entonces el DMA no funciona; el orden se cambia con las flechas de esa lista.
 
 **4. GPIO**
 
-- Configurar `PC13` como `GPIO_Output` para el ejemplo de comandos.
+- Configure `PC13` como `GPIO_Output` para el ejemplo de comandos.
 
 **5. Paquete de firmware**
 
@@ -1105,6 +1162,31 @@ Puntos a considerar:
 
 ---
 
+## Para Practicar
+
+1. En `UART_SendData`, cambie `Hello World` por su nombre.
+2. Ponga la terminal a **9600** baudios sin cambiar el programa. ¿Qué aparece? Así se reconoce una velocidad equivocada.
+3. En `UART_Receive`, haga que el LED cambie sólo si el primer byte recibido es `'A'`.
+4. En `UART_Receive_IT_BufferCircular`, añada un comando `ESTADO` que responda si el LED está encendido.
+
+---
+
+## Solución de Problemas
+
+| Síntoma | Causa probable | Qué revisar |
+| --- | --- | --- |
+| La terminal no muestra nada | TX y RX sin cruzar, falta GND o puerto equivocado | [Conexiones](#4-conexiones-físicas) y número de puerto |
+| Aparecen símbolos extraños | Las velocidades no coinciden | 115200 en ambos lados y reloj de 100 MHz |
+| El texto baja en escalera | Falta `\r` | Terminar los mensajes con `\r\n` |
+| No se puede abrir el puerto | Otro programa lo está usando, o faltan permisos en Linux | Cerrar otras terminales; en Linux, `sudo usermod -aG dialout $USER` y volver a iniciar sesión |
+| Se ve `←[31m` en lugar de colores | La terminal no admite secuencias ANSI | Usar PuTTY u otra compatible |
+| Lo que escribe no aparece | La terminal no muestra lo que envía | Es normal: sólo se ve lo que devuelve la placa |
+| La recepción no responde | Faltan bytes para completar el bloque | Enviar el número exacto de bytes, o usar el buffer circular |
+| Un callback no se ejecuta | Falta la interrupción | `USART1 global interrupt` en el NVIC |
+| La recepción funciona un rato y se detiene | Un *overrun* la canceló | Implementar `HAL_UART_ErrorCallback()` |
+
+---
+
 ## Consideraciones Importantes
 
 - **Habilite siempre `USART1 global interrupt`** en el NVIC para los modos IT y DMA. Sin ella no hay callbacks (y en DMA tampoco hay evento IDLE ni fin de transmisión).
@@ -1132,7 +1214,7 @@ UART/
 └── UART_Send_DMA/                  # Modo DMA: transmisión no bloqueante con UART_Send()
 ```
 
-Cada carpeta incluye un proyecto creado con **STM32CubeIDE**, listo para su importación.
+Cada carpeta incluye un proyecto creado con **STM32CubeIDE**, listo para su [importación](/PerifericosBasicos/README.md#importar-un-proyecto).
 
 ---
 
