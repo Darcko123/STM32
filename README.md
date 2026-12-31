@@ -10,7 +10,7 @@ Este repositorio está dividido en cuatro secciones principales:
 - **Librerias/**: Contiene librerías personalizadas para diferentes periféricos y módulos externos, como sensores, RTC, pantallas, módulos de radiofrecuencia y más.
 - **ExamplesLibraries/**: Incluye ejemplos prácticos sencillos que demuestran cómo utilizar cada una de las librerías.
 - **Projects/**: Incluye proyectos realizados con diversos microcontroladores STM32 con aplicaciones en sistemas embebidos.
-- **PerifericosBasicos/**: Incluye ejemplos y explicaciones de cómo usar periféricos como Timers, Interrupciones, ADCs, etc.
+- **PerifericosBasicos/**: Incluye ejemplos y explicaciones de cómo usar periféricos como Timers, Interrupciones, ADCs, etc. Si empieza con STM32, comience por su [índice y orden de aprendizaje](./PerifericosBasicos/README.md).
 
 ---
 
