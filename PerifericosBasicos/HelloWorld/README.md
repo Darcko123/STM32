@@ -93,10 +93,15 @@ A esto se le llama **activo en bajo**.
 
 ## Componentes Requeridos
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html)
+- **STM32CubeIDE**, versión **1.19** o una anterior: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Elija la versión en la lista de la página de descarga.
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible. Con una Blue Pill, consulte [los cambios necesarios](#si-usa-una-blue-pill-stm32f103).
-- **Programador/depurador**: ST-Link V2.
+- **Programador/depurador**: ST-Link V2. Graba el programa en la placa y permite detenerlo para buscar errores (*depurar*).
 - **4 cables** para unir el ST-Link con la placa.
+
+>[!Important]
+> **Desde la versión 2.0, STM32CubeIDE ya no incluye STM32CubeMX**, la herramienta gráfica de configuración que usan todas las guías. Con la 1.19 todo está en un solo programa, como en las imágenes.
+>
+> Si prefiere la 2.x, instale también [STM32CubeMX](https://www.st.com/en/development-tools/stm32cubemx.html) por separado: cree y configure ahí el proyecto, elija `STM32CubeIDE` como `Toolchain / IDE` en `Project Manager`, genere el código e impórtelo en STM32CubeIDE. Los valores de las guías son los mismos.
 
 ---
 
@@ -173,7 +178,7 @@ Ningún valor debe quedar en rojo.
 
 ### 7. Generar el Código
 
-Haga clic en el icono de la llave amarilla (`Device Configuration Tool Code Generation`). También se genera al guardar el archivo `.ioc`, si acepta la pregunta que aparece.
+Haga clic en el icono del engranaje amarillo (`Device Configuration Tool Code Generation`). También se genera al guardar el archivo `.ioc`, si acepta la pregunta que aparece.
 
 ![Generar_Codigo](/PerifericosBasicos/HelloWorld/images/CodeGeneration.png)
 
@@ -207,6 +212,8 @@ STM32CubeIDE genera `main.c` con secciones delimitadas por los comentarios `USER
 /* USER CODE END 2 */
 ```
 
+Esos comentarios **ya existen** en el archivo. Las guías los repiten en sus ejemplos sólo para indicar el lugar: busque la sección con el mismo nombre y pegue el contenido dentro, sin duplicar los comentarios. Lo mismo ocurre con `int main(void)` y `while (1)`: ya están en el archivo.
+
 >[!Warning]
 > Todo lo que escriba fuera de esas secciones **se borra** al volver a generar el código desde el archivo `.ioc`.
 
@@ -228,7 +235,7 @@ Un programa de microcontrolador nunca termina: prepara el hardware una vez y des
 
 ## Ejemplo: Parpadeo del LED
 
-Hay tres formas de escribir el mismo parpadeo. **Elija una**: sustituya el `while (1)` de `main.c` por el código que se muestra.
+Hay tres formas de escribir el mismo parpadeo. **Elija una**: en `main.c`, borre desde la línea `/* USER CODE BEGIN WHILE */` hasta `/* USER CODE END 3 */`, ambas incluidas, y pegue en su lugar el código que se muestra.
 
 >[!Note]
 > El proyecto `HolaMundo` incluye las tres, una detrás de otra y con tiempos distintos (2 s, 1 s y 0.3 s), para que pueda compararlas.
@@ -353,12 +360,13 @@ Al escribir `72` en `HCLK`, STM32CubeMX ajusta el PLL y deja el bus APB1 a 36 MH
 
 | Síntoma | Causa probable | Qué revisar |
 | --- | --- | --- |
-| `No ST-LINK detected` | La computadora no reconoce el ST-Link | Cable o puerto USB, y controlador del ST-Link |
+| `No ST-LINK detected` | La computadora no reconoce el ST-Link | Cable o puerto USB. En Windows, instale el controlador (*driver*) [STSW-LINK009](https://www.st.com/en/development-tools/stsw-link009.html) |
 | `Target not found` o `Error in initializing ST-LINK device` | El ST-Link no encuentra la placa | Los 4 cables, sobre todo `SWDIO` y `SWCLK`, y la alimentación |
-| Se pudo cargar una vez y después ya no | Faltó habilitar `Serial Wire` | Mantenga pulsado `NRST` (reset), pulse `Run` y suéltelo cuando empiece la conexión. Después corrija el [paso 4](#4-habilitar-la-depuración-por-serial-wire) |
+| Se pudo cargar una vez y después ya no | Faltó habilitar `Serial Wire` | Mantenga pulsado `NRST` (reset), pulse `Run` y suéltelo en cuanto aparezca en la consola `STMicroelectronics ST-LINK GDB server`. Puede necesitar varios intentos. Después corrija el [paso 4](#4-habilitar-la-depuración-por-serial-wire) |
 | El programa se carga, pero el LED no parpadea | El código está fuera del `while (1)`, o el pin no es `GPIO_Output` | Posición del código y [paso 6](#6-configurar-el-pin-del-led). Pulse `NRST` para reiniciar |
 | El LED no parpadea y el programa se queda en `Error_Handler` | El cristal no arranca o su frecuencia es incorrecta | Frecuencia del `HSE` en el [paso 5](#5-configurar-la-velocidad-del-reloj) |
 | Su código desapareció | Estaba fuera de las secciones `USER CODE` | [Dónde colocar el código](#dónde-colocar-el-código) |
+| No aparece `STM32 Project`, o el `.ioc` no se abre como en las imágenes | Usa STM32CubeIDE 2.x | [Componentes requeridos](#componentes-requeridos) |
 | STM32CubeIDE rechaza el chip por no ser original | Algunas placas económicas llevan un microcontrolador clónico | Pruebe a grabar con STM32CubeProgrammer |
 
 ---

@@ -49,7 +49,7 @@ Estas guías combinan varios periféricos en un pequeño proyecto:
 
 ## Qué Necesita
 
-- **STM32CubeIDE**: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Es gratuito.
+- **STM32CubeIDE 1.19** o una versión anterior: [Descargar desde STMicroelectronics](https://www.st.com/en/development-tools/stm32cubeide.html). Es gratuito. La versión 2.x ya no incluye la herramienta de configuración: consulte [qué hacer en ese caso](./HelloWorld/README.md#componentes-requeridos).
 - **Una placa**: la **Black Pill** (STM32F411CEU6) sirve para la mayoría de las guías. Algunas usan la **Blue Pill** (STM32F103C8T6).
 - **ST-Link V2**, para cargar los programas en la placa.
 - **Convertidor TTL a USB**, para ver texto en la computadora (a partir de la guía de UART).
@@ -80,8 +80,12 @@ Términos que aparecen en casi todas las guías.
 | Término | Significado |
 | --- | --- |
 | **GPIO** | Pin que el programa controla (salida) o lee (entrada) |
+| **Puerto** | Grupo de pines, identificado con una letra. `PB10` es el pin 10 del puerto B; en el código se escribe `GPIOB, GPIO_PIN_10` |
+| **Pinout** | Dibujo o lista con la función de cada pin |
 | **Nivel alto / bajo** | Tensión de un pin: 3.3 V (1) o 0 V (0) |
 | **Pull-up / pull-down** | Resistencia que mantiene un pin en alto / en bajo cuando nada más lo controla |
+| **Push-pull / open-drain** | Tipos de salida. *Push-pull* pone el pin en alto o en bajo; *open-drain* sólo lo lleva a bajo y necesita una pull-up para el nivel alto |
+| **Al aire** | Pin sin conectar a nada. Su lectura cambia al azar |
 | **Flanco** | Instante en que una señal cambia de nivel: de subida o de bajada |
 | **Registro** | Casilla de memoria del hardware. Escribir en ella configura un periférico; leerla devuelve su estado |
 | **HSE / HSI** | Reloj del cristal externo / reloj interno del chip. Ambos sirven; el HSE es más preciso |
@@ -94,8 +98,10 @@ Términos que aparecen en casi todas las guías.
 | Término | Significado |
 | --- | --- |
 | **HAL** | Biblioteca de STMicroelectronics con funciones para manejar el hardware |
-| **STM32CubeMX** | Herramienta gráfica, incluida en STM32CubeIDE, que genera el código de configuración. Se abre con el archivo `.ioc` |
+| **STM32CubeMX** | Herramienta gráfica, incluida en STM32CubeIDE hasta la versión 1.19, que genera el código de configuración. Se abre con el archivo `.ioc` |
 | **Handle** (manejador) | Variable que representa un periférico, como `huart1` o `htim2`. Se pasa a las funciones de la HAL con `&` delante |
+| **Depurar** (*debug*) | Ejecutar el programa paso a paso desde la computadora para encontrar errores |
+| **Driver** (controlador) | En la computadora, el programa que le permite usar un dispositivo. En un circuito, el chip que entrega la corriente que un pin no puede dar |
 | **Terminal serie** | Programa de la computadora que muestra el texto recibido por un puerto serie, como PuTTY |
 | **8N1** | Configuración habitual del puerto serie: 8 bits de datos, sin paridad y 1 bit de parada |
 
@@ -107,15 +113,33 @@ Términos que aparecen en casi todas las guías.
 | **Bloqueante** | Función que no regresa hasta terminar. Mientras tanto, el programa no hace nada más |
 | **Polling** (sondeo) | Preguntar una y otra vez si algo ya ocurrió |
 | **Interrupción** | Aviso del hardware que detiene un momento el programa para ejecutar una función |
-| **ISR** | La función que se ejecuta al llegar una interrupción. Debe ser breve |
+| **ISR** (o *IRQ handler*) | La función que se ejecuta al llegar una interrupción. Debe ser breve |
 | **NVIC** | Parte del microcontrolador que gestiona las interrupciones. Si una no está habilitada ahí, no llega |
 | **Callback** | Función que usted escribe y que la HAL llama cuando ocurre algo |
 | **DMA** | Circuito que copia datos entre un periférico y la memoria sin usar la CPU |
 | **Buffer** | Arreglo donde se guardan datos temporalmente |
 | **Timeout** | Tiempo máximo que se espera antes de abandonar una operación |
 | **`volatile`** | Indica al compilador que una variable puede cambiar desde una interrupción |
+| **Bandera** (*flag*) | Variable o bit que indica si algo ocurrió: 1 es sí y 0 es no |
 | **`uint8_t`, `uint16_t`, `uint32_t`** | Enteros sin signo de 8, 16 y 32 bits |
 | **`0x...`** | Número en hexadecimal: `0x10` es 16 |
+
+**Expresiones de C que aparecen en los ejemplos**
+
+| Expresión | Significado |
+| --- | --- |
+| **Prototipo** | Primera línea de una función, terminada en `;`. Se escribe antes de `main()` para poder usar la función aunque esté definida más abajo |
+| **`&x`** | La dirección de `x` en la memoria. Se usa para que una función trabaje con la variable original |
+| **`*p`** | En un parámetro, como `uint8_t *p`, indica que se recibe una dirección (un **puntero**) |
+| **`p->campo`** | El dato `campo` de la estructura a la que apunta `p`. `htim->Instance` es el timer que representa `htim` |
+| **`(uint8_t *)x`** | **Casteo**: indica al compilador que trate `x` como otro tipo |
+| **`a ? b : c`** | Vale `b` si `a` es verdadero y `c` si no |
+| **`static`** | En una variable dentro de una función: conserva su valor entre llamadas. Fuera: sólo se usa en ese archivo |
+| **`extern`** | La variable está definida en otro archivo |
+| **`sizeof(x)`** | Cuántos bytes ocupa `x` |
+| **`strlen(s)`** | Cuántos caracteres tiene un texto |
+| **`snprintf(...)`** | Como `printf`, pero escribe el texto en un arreglo. `%d` se sustituye por un número y `%s`, por un texto |
+| **`memcpy`, `memcmp`, `memset`** | Copiar, comparar y rellenar bytes |
 
 ---
 
