@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![STM32](https://img.shields.io/badge/Platform-STM32F411-black)](https://www.st.com/en/microcontrollers-microprocessors/stm32f4-series.html)
-[![Version](https://img.shields.io/badge/Version-2.1.1-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/PCA9685)
+[![Version](https://img.shields.io/badge/Version-2.2.0-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/PCA9685)
 [![Protocol](https://img.shields.io/badge/Protocol-I2C-green.svg)](https://github.com/Darcko123/STM32/tree/main/Librerias/PCA9685)
 
 ---
@@ -36,20 +36,26 @@
       - [`PCA9685_UpdateSmoothServo()` - Actualizar Movimiento No Bloqueante](#pca9685_updatesmoothservo---actualizar-movimiento-no-bloqueante)
   - [Licencia](#licencia)
   - [Changelog](#changelog)
-    - [\[2.1.0\] - 23-06-2026](#210---23-06-2026)
+    - [\[2.2.0\] - 01-01-2027](#220---01-01-2027)
       - [Added](#added)
       - [Changed](#changed)
-    - [\[2.0.0\] - 16-04-2026](#200---16-04-2026)
+      - [Fixed](#fixed)
+    - [\[2.1.1\] - 16-11-2026](#211---16-11-2026)
+      - [Fixed](#fixed-1)
+    - [\[2.1.0\] - 23-06-2026](#210---23-06-2026)
       - [Added](#added-1)
       - [Changed](#changed-1)
-    - [\[1.2.0\] - 13-01-2026](#120---13-01-2026)
+    - [\[2.0.0\] - 16-04-2026](#200---16-04-2026)
       - [Added](#added-2)
       - [Changed](#changed-2)
-      - [Fixed](#fixed)
-    - [\[1.1.0\] - 21-12-2025](#110---21-12-2025)
+    - [\[1.2.0\] - 13-01-2026](#120---13-01-2026)
       - [Added](#added-3)
-    - [\[1.0.0\] - 07-01-2025](#100---07-01-2025)
+      - [Changed](#changed-3)
+      - [Fixed](#fixed-2)
+    - [\[1.1.0\] - 21-12-2025](#110---21-12-2025)
       - [Added](#added-4)
+    - [\[1.0.0\] - 07-01-2025](#100---07-01-2025)
+      - [Added](#added-5)
 
 ---
 
@@ -61,14 +67,14 @@ Librería desarrollada en C para el control del módulo **NXP PCA9685** mediante
 ## Características
 - **Comunicación I2C**: Abstracción completa de las comunicaciones con el PCA9685.
 - **Control de hasta 16 salidas PWM** de 0–100% duty cycle con resolución de 12 bits.
-- **Frecuencia configurable** desde 24 Hz hasta 1526 Hz.
+- **Frecuencia configurable** desde 24 Hz hasta 1526 Hz, con calibración opcional del oscilador interno (`PCA9685_OSC_FREQ`).
 - **Control de servomotores**: Funciones dedicadas para control de ángulo (0° - 180°).
 - **Movimiento suave con interpolación lineal** para transiciones naturales.
 - **Control no bloqueante** para múltiples servomotores simultáneos mediante `Servo_Smooth_t`.
 - **Función bloqueante** `PCA9685_SmoothMove()` para movimientos simples.
 - **Manejo robusto de errores**: Códigos de retorno específicos para error de I2C, timeout o módulo no inicializado (`PCA9685_Status_t`).
 - **Validación exhaustiva de parámetros** en todas las funciones públicas.
-- **Portabilidad**: Compatible con múltiples familias STM32 mediante la capa HAL. Solo requiere cambiar el `#include` del encabezado HAL en `PCA9685.h`.
+- **Portabilidad**: Compatible con múltiples familias STM32 mediante la capa HAL. El encabezado HAL se incluye a través de `main.h`, sin cambios en la librería.
 
 ---
 
@@ -107,19 +113,12 @@ Configura tu periférico I2C en CubeMX/STM32CubeIDE:
 
 ## Instalación
 1. Copia `PCA9685.c` y `PCA9685.h` a tu proyecto (ej: `Librerias/PCA9685/`).
-2. Ajusta el `#include` del encabezado HAL en `PCA9685.h` según tu familia STM32:
-  ```c
-  // STM32F1xx:
-  #include "stm32f1xx_hal.h"
-  // STM32F4xx:
-  #include "stm32f4xx_hal.h"
-  ```
-3. Incluye la librería en tu main.c o archivo principal:
+2. Incluye la librería en tu main.c o archivo principal. El encabezado HAL de tu familia STM32 llega a través del `main.h` que genera CubeMX:
   ```c
   #include "PCA9685.h"
   ```
-4. Configura I2C y GPIOs en CubeMX (ver sección anterior).
-5. Genera código y compila.
+3. Configura I2C y GPIOs en CubeMX (ver sección anterior).
+4. Genera código y compila.
 
 ---
 
@@ -415,6 +414,23 @@ Este proyecto está bajo la licencia MIT. Consulta el archivo [LICENSE](../../LI
 
 Todos los cambios notables de esta librería se documentan en esta sección.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
+
+---
+
+### [2.2.0] - 01-01-2027
+
+Corrige la frecuencia PWM generada y permite calibrar el oscilador interno del chip.
+
+#### Added
+- **Calibración del oscilador**: macro `PCA9685_OSC_FREQ` (25 MHz por defecto), que se puede definir en las opciones del compilador con la frecuencia real de cada chip.
+
+#### Changed
+- A 50 Hz el periodo baja de 20.15 ms a 19.99 ms, así que los pulsos de `PCA9685_SetServoAngle()` son un 0.8 % más cortos. Revise los ángulos que haya ajustado a mano.
+- README: la instalación ya no pide cambiar el encabezado HAL en `PCA9685.h`, que usa `main.h` desde la v2.1.0.
+
+#### Fixed
+- `PCA9685_Init()` calcula el prescaler como indica la hoja de datos, `round(osc / (4096 × f)) − 1`. Antes truncaba la división y no restaba 1: al pedir 50 Hz salían 49.62 Hz (ahora 50.03 Hz) y al pedir 1000 Hz, 871.93 Hz (ahora 1017.25 Hz).
+- El límite de 24 Hz ya no se fija a `PRE_SCALE = 255` (23.84 Hz), sino a 253 (24.03 Hz).
 
 ---
 

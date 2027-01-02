@@ -8,8 +8,8 @@
  * suaves de servomotores conectados al PCA9685.
  *
  * @author Daniel Ruiz
- * @date Noviembre 16, 2026
- * @version 2.1.1
+ * @date Enero 01, 2027
+ * @version 2.2.0
  */
 
 #include "PCA9685.h"
