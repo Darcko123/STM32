@@ -41,10 +41,10 @@ Guía para aprender a usar el bus **I2C** en un **STM32** desde cero, con **STM3
     - [¿Qué es un Registro?](#qué-es-un-registro)
     - [Las Funciones `HAL_I2C_Mem_Read` y `HAL_I2C_Mem_Write`](#las-funciones-hal_i2c_mem_read-y-hal_i2c_mem_write)
     - [Código del Ejemplo con Polling](#código-del-ejemplo-con-polling)
-      - [Identificar el Sensor](#identificar-el-sensor)
-      - [Despertar y Configurar el Sensor](#despertar-y-configurar-el-sensor)
-      - [Leer Todas las Mediciones](#leer-todas-las-mediciones)
-      - [Convertir los Bytes en Valores Útiles](#convertir-los-bytes-en-valores-útiles)
+      - [Leer el Registro de Estado](#leer-el-registro-de-estado)
+      - [Poner el Reloj en Hora](#poner-el-reloj-en-hora)
+      - [Leer la Fecha, la Hora y la Temperatura](#leer-la-fecha-la-hora-y-la-temperatura)
+      - [Interpretar los Bytes Leídos](#interpretar-los-bytes-leídos)
       - [Tratar los Errores](#tratar-los-errores)
     - [Resultado con Polling](#resultado-con-polling)
     - [Para Practicar con los Registros](#para-practicar-con-los-registros)
@@ -56,7 +56,11 @@ Guía para aprender a usar el bus **I2C** en un **STM32** desde cero, con **STM3
     - [¿Por Qué Usar Interrupciones?](#por-qué-usar-interrupciones)
     - [Paso 1: Habilitar las Interrupciones](#paso-1-habilitar-las-interrupciones)
     - [Paso 2: Conocer la Función y sus Callbacks](#paso-2-conocer-la-función-y-sus-callbacks)
-    - [Paso 3: Escribir el Código](#paso-3-escribir-el-código)
+    - [Paso 3: Preparar el MPU6050](#paso-3-preparar-el-mpu6050)
+      - [Identificar el Sensor](#identificar-el-sensor)
+      - [Despertar y Configurar el Sensor](#despertar-y-configurar-el-sensor)
+      - [Convertir las Mediciones](#convertir-las-mediciones)
+    - [Paso 4: Escribir el Código](#paso-4-escribir-el-código)
     - [Resultado con Interrupciones](#resultado-con-interrupciones)
     - [Reglas para No Equivocarse](#reglas-para-no-equivocarse)
     - [Para Practicar con las Interrupciones](#para-practicar-con-las-interrupciones)
@@ -75,10 +79,10 @@ La guía avanza con tres ejemplos. Cada uno se apoya en el anterior, así que se
 | Orden | Proyecto | Pregunta que responde | Qué necesita |
 | :---: | --- | --- | --- |
 | 1 | `I2C_Scanner` | ¿Qué dispositivos hay conectados y en qué dirección? | Cualquier dispositivo I2C |
-| 2 | `I2C_Mem_Polling` | ¿Cómo leo y configuro un sensor? | MPU6050 |
-| 3 | `I2C_Mem_IT` | ¿Cómo lo leo sin detener el resto del programa? | MPU6050 |
+| 2 | `I2C_Mem_Polling` | ¿Cómo leo y configuro un dispositivo? | DS3231 |
+| 3 | `I2C_Mem_IT` | ¿Cómo leo un sensor sin detener el resto del programa? | MPU6050 |
 
-El **MPU6050** es un sensor muy común que mide aceleración, giro y temperatura. Lo aprendido con él sirve para casi cualquier otro sensor I2C.
+El **DS3231** es un reloj de tiempo real (RTC): mantiene la fecha y la hora con una pila aunque la placa se apague. El **MPU6050** es un sensor que mide aceleración, giro y temperatura. Lo aprendido con ellos sirve para casi cualquier otro dispositivo I2C.
 
 **Antes de empezar** conviene haber completado:
 
@@ -129,7 +133,7 @@ La HAL realiza todos estos pasos por usted. Conocerlos ayuda a entender qué fal
 
 ### La Dirección del Dispositivo
 
-Cada dispositivo tiene una dirección de **7 bits**, indicada en su hoja de datos. La del MPU6050 es `0x68` (el prefijo `0x` indica un número hexadecimal).
+Cada dispositivo tiene una dirección de **7 bits**, indicada en su hoja de datos. La del DS3231 es `0x68` (el prefijo `0x` indica un número hexadecimal).
 
 En el bus se envían siempre bytes completos, de 8 bits. El bit que sobra, el último, indica la operación: `0` para escribir y `1` para leer. Se le llama **bit R/W**.
 
@@ -175,7 +179,7 @@ Los dispositivos I2C sólo pueden llevar las líneas a **nivel bajo** (0 V); nin
 - **Placa de desarrollo**: STM32F411CEU6 (Black Pill) o compatible.
 - **Programador/depurador**: ST-Link V2.
 - **Convertidor TTL a USB**, para ver los resultados en una terminal serie.
-- **Un dispositivo I2C**. Para el escáner sirve cualquiera (sensor, pantalla OLED, RTC...); los otros dos ejemplos requieren un **MPU6050**.
+- **Un dispositivo I2C**. Para el escáner sirve cualquiera (sensor, pantalla OLED, RTC...); el ejemplo 2 requiere un **DS3231** y el ejemplo 3, un **MPU6050**.
 - **2 resistencias de 4.7 kΩ**, si el módulo no incluye pull-ups.
 - Protoboard y cables.
 
@@ -238,7 +242,11 @@ Realice las conexiones con la placa **desconectada** de la alimentación.
 >[!Important]
 > En I2C los cables **no se cruzan**: SCL va con SCL y SDA con SDA. En UART sí: el TX de un lado va al RX del otro.
 
-En el MPU6050, conecte además `AD0` a GND. Ese pin elige la dirección: `0x68` con GND, `0x69` con 3.3 V.
+- **DS3231** (ejemplo 2): bastan esas cuatro conexiones. Ponga la pila en el módulo para que conserve la hora.
+- **MPU6050** (ejemplo 3): conecte además `AD0` a GND. Ese pin elige la dirección: `0x68` con GND, `0x69` con 3.3 V.
+
+>[!Warning]
+> Alimente el módulo DS3231 a **3.3 V**, no a 5 V. Muchos módulos, como el ZS-042, incluyen un circuito que carga la pila: con 5 V intentaría cargar una CR2032, que **no es recargable**.
 
 ### 7. Dónde Colocar el Código
 
@@ -524,37 +532,35 @@ Estos son algunos dispositivos con [librería en este repositorio](/README.md#li
 
 ## Ejemplo 2: Leer y Escribir Registros (Polling)
 
-**Objetivo**: comunicarse con un sensor de verdad. El programa identifica el MPU6050, lo despierta y muestra sus mediciones cada medio segundo.
+**Objetivo**: comunicarse con un dispositivo de verdad. El programa comprueba si el reloj DS3231 está en hora, lo ajusta si hace falta y muestra la fecha, la hora y la temperatura cada segundo.
 
 ### ¿Qué es un Registro?
 
-Un sensor guarda su información en **registros**: pequeñas casillas de memoria, normalmente de un byte, cada una con su número. Imagine una cajonera:
+Un dispositivo guarda su información en **registros**: pequeñas casillas de memoria, normalmente de un byte, cada una con su número. Imagine una cajonera:
 
-- La **dirección I2C** indica con qué cajonera se habla (`0x68`, el MPU6050).
-- El **número de registro** indica qué cajón abrir (`0x75`, la identificación).
+- La **dirección I2C** indica con qué cajonera se habla (`0x68`, el DS3231).
+- El **número de registro** indica qué cajón abrir (`0x00`, los segundos).
 - El **dato** es lo que hay dentro.
 
-Algunos registros se **leen** para obtener mediciones y otros se **escriben** para configurar el sensor. La hoja de datos los describe todos. En este ejemplo se usan cinco:
+Algunos registros se **leen** para obtener datos y otros se **escriben** para configurar el dispositivo. La hoja de datos los describe todos. En este ejemplo se usan estos:
 
 | Registro | Número | Para qué sirve |
 | --- | --- | --- |
-| `WHO_AM_I` | `0x75` | Identificación: siempre contiene `0x68` |
-| `PWR_MGMT_1` | `0x6B` | Energía. Su bit 6 (`SLEEP`) vale 1 al encender: el sensor arranca dormido |
-| `GYRO_CONFIG` | `0x1B` | Rango del giroscopio. Con `0x00`, ±250 dps (grados por segundo) |
-| `ACCEL_CONFIG` | `0x1C` | Rango del acelerómetro. Con `0x00`, ±2 g |
-| `ACCEL_XOUT_H` | `0x3B` | La primera de las 14 casillas con mediciones |
+| Fecha y hora | `0x00` a `0x06` | Segundos, minutos, hora, día de la semana, día, mes y año |
+| `STATUS` | `0x0F` | Estado. Su bit 7 (`OSF`) vale 1 si el reloj estuvo parado: la hora no es fiable |
+| Temperatura | `0x11` y `0x12` | Parte entera y fracción |
 
 ### Las Funciones `HAL_I2C_Mem_Read` y `HAL_I2C_Mem_Write`
 
 Leer un registro requiere sólo una llamada:
 
 ```C
-uint8_t id = 0;
-HAL_I2C_Mem_Read(&hi2c1, 0x68 << 1, 0x75, I2C_MEMADD_SIZE_8BIT, &id, 1, 100);
-/* Si todo fue bien, ahora id vale 0x68 */
+uint8_t seconds = 0;
+HAL_I2C_Mem_Read(&hi2c1, 0x68 << 1, 0x00, I2C_MEMADD_SIZE_8BIT, &seconds, 1, 100);
+/* Si todo fue bien, ahora seconds contiene los segundos del reloj */
 ```
 
-En palabras: «en el bus `hi2c1`, pide al dispositivo `0x68` el contenido del registro `0x75`, guarda **1** byte en `id` y espera como máximo 100 ms».
+En palabras: «en el bus `hi2c1`, pide al dispositivo `0x68` el contenido del registro `0x00`, guarda **1** byte en `seconds` y espera como máximo 100 ms».
 
 Para escribir se usa `HAL_I2C_Mem_Write`, con los mismos parámetros:
 
@@ -579,7 +585,7 @@ HAL_StatusTypeDef HAL_I2C_Mem_Write(I2C_HandleTypeDef *hi2c, uint16_t DevAddress
 | `Timeout` | Espera máxima, en milisegundos |
 
 >[!Warning]
-> `MemAddSize` es el tamaño del **número de registro**, no el de los datos. El MPU6050 usa 8 bits, como la mayoría de los sensores. Algunas memorias EEPROM, como la AT24C32, usan 16.
+> `MemAddSize` es el tamaño del **número de registro**, no el de los datos. El DS3231 usa 8 bits, como la mayoría de los sensores. Algunas memorias EEPROM usan 16, como la AT24C32 que incluyen muchos módulos DS3231.
 
 Estas funciones son **bloqueantes**: el programa se detiene en ellas hasta que termina la transferencia. A esta forma de trabajar se le llama *polling*.
 
@@ -588,14 +594,14 @@ Estas funciones son **bloqueantes**: el programa se detiene en ellas hasta que t
 El programa sigue este orden:
 
 ```
-Identificar (WHO_AM_I)  ->  Despertar y configurar  ->  Leer mediciones cada 500 ms
-        ^                                                        |
-        +------------------- si algo falla ----------------------+
+Leer STATUS  ->  Si OSF vale 1, poner en hora  ->  Leer fecha, hora y temperatura cada segundo
+     ^                                                               |
+     +------------------------ si algo falla ------------------------+
 ```
 
 **Includes y definiciones**
 
-Dar nombre a los registros con `#define` hace el código mucho más fácil de leer:
+Dar nombre a los registros con `#define` hace el código mucho más fácil de leer. Antes de compilar, escriba la fecha y la hora actuales en las definiciones `INIT_`:
 
 ```C
 #include <stdbool.h>
@@ -603,6 +609,458 @@ Dar nombre a los registros con `#define` hace el código mucho más fácil de le
 #include <stdlib.h>
 #include "ANSII_Codes.h"
 
+#define DS3231_ADDRESS      (0x68U << 1)   /* Fija: el DS3231 no tiene pines de dirección */
+
+#define SECONDS_REG         0x00U          /* Primer registro de la fecha y la hora */
+#define STATUS_REG          0x0FU
+#define STATUS_OSF          (1U << 7)      /* Bit OSF: el reloj estuvo parado */
+#define TEMP_MSB_REG        0x11U          /* Primer registro de la temperatura */
+
+#define TIME_LEN            7U             /* s, min, h, día de la semana, día, mes, año */
+#define TEMP_LEN            2U             /* Parte entera y fracción */
+#define I2C_TIMEOUT_MS      100U           /* Espera máxima por transferencia */
+#define SAMPLE_PERIOD_MS    1000U          /* Pausa entre lecturas */
+
+/* Fecha y hora que se escriben si el reloj no está en hora */
+#define FORCE_SET_TIME      0              /* 1: escribirlas siempre, en cada arranque */
+#define INIT_YEAR           26U            /* 20xx */
+#define INIT_MONTH          12U
+#define INIT_DAY            30U
+#define INIT_HOURS          12U            /* Formato de 24 horas */
+#define INIT_MINUTES        0U
+#define INIT_SECONDS        0U
+```
+
+**Prototipos**
+
+```C
+static HAL_StatusTypeDef DS3231_ReadStatus(uint8_t *value);
+static HAL_StatusTypeDef DS3231_SetTime(void);
+static HAL_StatusTypeDef DS3231_Configure(void);
+static HAL_StatusTypeDef DS3231_ReadBurst(void);
+static void DS3231_PrintBurst(const uint8_t *t, const uint8_t *temp);
+static void I2C_ReportError(HAL_StatusTypeDef status);
+```
+
+**Bucle principal**
+
+`ready` recuerda si el reloj ya se comprobó. Tras cualquier fallo vuelve a `false`, porque si el reloj se quedó sin alimentación pudo perder la hora:
+
+```C
+bool ready = false;   /* true cuando el reloj responde y está en hora */
+
+printf(CLEAR_SCREEN CURSOR_HOME COLOR_BOLD COLOR_CYAN
+    "=== DS3231 por registros (I2C1, polling) ===" COLOR_RESET "\r\n\r\n");
+
+while (1)
+{
+  HAL_StatusTypeDef status = HAL_OK;
+
+  if (!ready) { status = DS3231_Configure(); }
+
+  if (status == HAL_OK) { status = DS3231_ReadBurst(); }
+  if (status != HAL_OK) { I2C_ReportError(status); }
+
+  /* Si algo falla se comprueba de nuevo: el reloj pudo pararse */
+  ready = (status == HAL_OK);
+
+  /* LED encendido (nivel bajo) mientras las lecturas sean correctas */
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, ready ? GPIO_PIN_RESET : GPIO_PIN_SET);
+
+  HAL_Delay(SAMPLE_PERIOD_MS);
+}
+```
+
+#### Leer el Registro de Estado
+
+Un reloj recién comprado, o que se quedó sin pila, no sabe qué hora es. El DS3231 lo avisa con el bit `OSF` (*Oscillator Stop Flag*) del registro `STATUS`, así que es lo primero que se lee.
+
+Con fines didácticos se lee **dos veces**, con dos métodos que [se comparan más adelante](#mem_readmem_write-frente-a-transmitreceive). En sus programas bastará con el primero.
+
+```C
+static HAL_StatusTypeDef DS3231_ReadStatus(uint8_t *value)
+{
+  uint8_t reg = STATUS_REG;
+
+  /* Forma 1: Mem_Read envía el número de registro y lee su contenido */
+  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, DS3231_ADDRESS, STATUS_REG,
+      I2C_MEMADD_SIZE_8BIT, value, 1, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+  printf("STATUS (Mem_Read):         0x%02X\r\n", *value);
+
+  /* Forma 2: los mismos dos pasos, hechos a mano */
+  status = HAL_I2C_Master_Transmit(&hi2c1, DS3231_ADDRESS, &reg, 1, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+  status = HAL_I2C_Master_Receive(&hi2c1, DS3231_ADDRESS, value, 1, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+  printf("STATUS (Transmit/Receive): 0x%02X\r\n", *value);
+
+  return HAL_OK;
+}
+```
+
+>[!Note]
+> El DS3231 **no tiene un registro de identificación**, así que el programa no puede confirmar que sea él quien responde en `0x68`. Otros dispositivos sí lo tienen: en el [ejemplo 3](#identificar-el-sensor) se usa el del MPU6050.
+
+#### Poner el Reloj en Hora
+
+El DS3231 guarda cada número en **BCD** (*Binary-Coded Decimal*): los 4 bits altos contienen las decenas y los 4 bajos, las unidades.
+
+```
+42 en BCD      =  0100 0010  =  0x42      Decenas: 4, unidades: 2
+42 en binario  =  0010 1010  =  0x2A      Así lo guarda normalmente el STM32
+```
+
+La ventaja es que en hexadecimal se lee directamente: `0x42` son 42 segundos. Para calcular con esos números hay que convertirlos:
+
+```C
+/* El DS3231 guarda la fecha y la hora en BCD: 42 se guarda como 0x42 */
+static uint8_t DecToBcd(uint8_t dec)
+{
+  return (uint8_t)(((dec / 10U) << 4) | (dec % 10U));
+}
+
+static uint8_t BcdToDec(uint8_t bcd)
+{
+  return (uint8_t)((bcd >> 4) * 10U + (bcd & 0x0FU));
+}
+```
+
+Los siete registros de la fecha y la hora son consecutivos, así que se escriben todos en una sola transferencia:
+
+```C
+static HAL_StatusTypeDef DS3231_SetTime(void)
+{
+  /* Escritura con Transmit: el primer byte del buffer es el número de registro.
+   * Los demás van a los registros 0x00 a 0x06, uno detrás de otro. */
+  uint8_t buf[1U + TIME_LEN] =
+  {
+    SECONDS_REG,
+    DecToBcd(INIT_SECONDS),
+    DecToBcd(INIT_MINUTES),
+    DecToBcd(INIT_HOURS),     /* Bit 6 a 0: formato de 24 horas */
+    1U,                       /* Día de la semana (1-7): no se usa en este ejemplo */
+    DecToBcd(INIT_DAY),
+    DecToBcd(INIT_MONTH),
+    DecToBcd(INIT_YEAR)
+  };
+
+  return HAL_I2C_Master_Transmit(&hi2c1, DS3231_ADDRESS, buf, sizeof(buf), I2C_TIMEOUT_MS);
+}
+```
+
+Después hay que poner a 0 el bit `OSF` **sin alterar los demás bits**. Se hace en tres pasos: leer, modificar y escribir.
+
+```
+before          =  1000 1000      OSF (bit 7) vale 1: el reloj estuvo parado
+STATUS_OSF      =  1000 0000      1U << 7
+~STATUS_OSF     =  0111 1111      ~ invierte todos los bits
+before & ~...   =  0000 1000      & borra el bit 7 y conserva los demás
+```
+
+```C
+static HAL_StatusTypeDef DS3231_Configure(void)
+{
+  uint8_t before, value;
+
+  HAL_StatusTypeDef status = DS3231_ReadStatus(&before);
+  if (status != HAL_OK) { return status; }
+
+  if (((before & STATUS_OSF) == 0U) && (FORCE_SET_TIME == 0))
+  {
+    printf("El reloj ya estaba en hora: no se modifica.\r\n");
+    return HAL_OK;
+  }
+
+  /* Primero la hora y después OSF: si algo falla en medio, OSF sigue en 1 y se
+   * vuelve a intentar */
+  status = DS3231_SetTime();
+  if (status != HAL_OK) { return status; }
+
+  /* Leer, modificar y escribir: sólo cambia el bit OSF */
+  value = (uint8_t)(before & ~STATUS_OSF);
+  status = HAL_I2C_Mem_Write(&hi2c1, DS3231_ADDRESS, STATUS_REG,
+      I2C_MEMADD_SIZE_8BIT, &value, 1, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+
+  /* Releer para comprobar que el reloj aceptó el cambio */
+  status = HAL_I2C_Mem_Read(&hi2c1, DS3231_ADDRESS, STATUS_REG,
+      I2C_MEMADD_SIZE_8BIT, &value, 1, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+  printf("Hora inicial escrita. STATUS: 0x%02X -> 0x%02X\r\n", before, value);
+
+  if ((value & STATUS_OSF) != 0U)
+  {
+    printf(COLOR_RED "ERROR: el oscilador del reloj sigue parado." COLOR_RESET "\r\n");
+    return HAL_ERROR;
+  }
+
+  return HAL_OK;
+}
+```
+
+Si `OSF` ya valía 0, la hora no se toca. Gracias a la pila, el reloj sigue funcionando aunque la placa se apague, y el programa no debe retrasarlo en cada arranque.
+
+>[!Important]
+> Si el reloj ya funcionaba pero marca una hora equivocada, cambie `FORCE_SET_TIME` a `1`, cargue el programa, **devuélvalo a `0` y cárguelo de nuevo**. Si lo deja en `1`, el reloj volverá a la hora inicial en cada arranque.
+
+#### Leer la Fecha, la Hora y la Temperatura
+
+En lugar de pedir los registros uno a uno, se leen varios de una vez, en una **ráfaga**: se indica el primer registro y el DS3231 avanza solo al siguiente después de cada byte.
+
+```C
+static HAL_StatusTypeDef DS3231_ReadBurst(void)
+{
+  uint8_t t[TIME_LEN];
+  uint8_t temp[TEMP_LEN];
+
+  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, DS3231_ADDRESS, SECONDS_REG,
+      I2C_MEMADD_SIZE_8BIT, t, TIME_LEN, I2C_TIMEOUT_MS);
+  if (status != HAL_OK) { return status; }
+
+  status = HAL_I2C_Mem_Read(&hi2c1, DS3231_ADDRESS, TEMP_MSB_REG,
+      I2C_MEMADD_SIZE_8BIT, temp, TEMP_LEN, I2C_TIMEOUT_MS);
+  if (status == HAL_OK) { DS3231_PrintBurst(t, temp); }
+
+  return status;
+}
+```
+
+Así es más rápido y, además, todos los valores de una ráfaga pertenecen al mismo instante. En un reloj es imprescindible: si leyera la hora justo antes de las `13:00:00` y los minutos justo después, obtendría `12:00`, una hora de error.
+
+>[!Note]
+> No todos los dispositivos avanzan de registro automáticamente. En el LIS3DH, por ejemplo, hay que activar el bit 7 del número de registro (`reg | 0x80`). Consulte la hoja de datos.
+
+#### Interpretar los Bytes Leídos
+
+Algunos registros de la fecha y la hora guardan otros datos en los bits que sobran. Se quitan con una **máscara** antes de convertir:
+
+| Byte | Contenido | Máscara | Qué se descarta |
+| :---: | --- | :---: | --- |
+| `t[0]`, `t[1]` | Segundos y minutos | - | - |
+| `t[2]` | Hora | `0x3F` | Bit 6: modo de 12 o 24 horas |
+| `t[3]` | Día de la semana (1-7) | - | No se usa en este ejemplo |
+| `t[4]` | Día | - | - |
+| `t[5]` | Mes | `0x1F` | Bit 7: cambio de siglo |
+| `t[6]` | Año (00-99) | - | - |
+
+La temperatura no está en BCD. El primer byte es la parte entera, **con signo**, y los dos bits altos del segundo son la fracción, en pasos de 0.25 °C:
+
+```
+Bytes recibidos:  0x18 y 0x40
+Parte entera:     0x18            =  24
+Fracción:         0x40 >> 6 = 1   ->  1 * 0.25 = 0.25
+Temperatura:      24.25 °C
+En el programa:   24 * 100 + 1 * 25  =  2425 centésimas
+```
+
+El programa trabaja en centésimas de grado para usar enteros, sin decimales:
+
+```C
+static void DS3231_PrintBurst(const uint8_t *t, const uint8_t *temp)
+{
+  /* Las máscaras quitan los bits que no son parte del número: el modo de 12/24
+   * horas (bit 6 de la hora) y el cambio de siglo (bit 7 del mes) */
+  printf("20%02u-%02u-%02u %02u:%02u:%02u | ",
+      BcdToDec(t[6]), BcdToDec(t[5] & 0x1FU), BcdToDec(t[4]),
+      BcdToDec(t[2] & 0x3FU), BcdToDec(t[1]), BcdToDec(t[0]));
+
+  /* Parte entera con signo + 2 bits de fracción (0.25 C cada uno), en centésimas */
+  int c = (int8_t)temp[0] * 100 + (temp[1] >> 6) * 25;
+  printf("Temp %s%d.%02d C\r\n", (c < 0) ? "-" : "", abs(c) / 100, abs(c) % 100);
+}
+```
+
+#### Tratar los Errores
+
+`HAL_I2C_GetError` indica por qué falló la última operación. Si el reloj no respondió, basta con avisar y reintentar; si el problema es del bus, se reinicia el I2C:
+
+```C
+static void I2C_ReportError(HAL_StatusTypeDef status)
+{
+  uint32_t error = HAL_I2C_GetError(&hi2c1);
+
+  if (status != HAL_BUSY)
+  {
+    if (error == HAL_I2C_ERROR_NONE)
+    {
+      return;   /* El bus funcionó: el motivo ya se mostró (oscilador parado) */
+    }
+
+    if (error == HAL_I2C_ERROR_AF)
+    {
+      printf(COLOR_RED "ERROR: el DS3231 no responde (NACK)." COLOR_RESET "\r\n");
+      return;
+    }
+  }
+
+  printf(COLOR_RED "ERROR: fallo del bus I2C (estado %d, error 0x%02lX)." COLOR_RESET "\r\n",
+      (int)status, (unsigned long)error);
+
+  /* Igual que en el escáner: se reinicia el periférico para el siguiente intento */
+  HAL_I2C_DeInit(&hi2c1);
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+}
+```
+
+### Resultado con Polling
+
+La primera vez verá algo parecido a esto:
+
+```
+=== DS3231 por registros (I2C1, polling) ===
+
+STATUS (Mem_Read):         0x88
+STATUS (Transmit/Receive): 0x88
+Hora inicial escrita. STATUS: 0x88 -> 0x08
+2026-12-30 12:00:00 | Temp 24.25 C
+2026-12-30 12:00:01 | Temp 24.25 C
+```
+
+- **¿Por qué después aparece `El reloj ya estaba en hora`?** Si sólo resetea el STM32, el reloj sigue funcionando y `OSF` vale 0.
+- **¿Por qué la temperatura tarda en cambiar?** El DS3231 sólo la mide cada 64 segundos. La usa para corregir su propio reloj, así que indica la temperatura del chip, no exactamente la del ambiente.
+- **¿Por qué de vez en cuando se salta un segundo?** Cada vuelta dura 1 segundo de `HAL_Delay` más lo que tardan la lectura y el `printf`. El reloj no se equivoca: es el programa el que llega un poco más tarde cada vez.
+
+### Para Practicar con los Registros
+
+1. Con la pila puesta, desconecte la alimentación un minuto y vuelva a conectarla: el reloj debe seguir en hora. Repítalo sin la pila y observe `OSF`.
+2. Quite el `<< 1` de `DS3231_ADDRESS` y observe el error. Así lo reconocerá cuando le ocurra sin querer.
+3. Lea los registros `0x00` a `0x12` en una sola ráfaga de 19 bytes. La temperatura quedará en las posiciones 17 y 18 del buffer.
+
+### Para Profundizar
+
+Puede saltarse esta sección en una primera lectura.
+
+#### Qué Ocurre en el Bus
+
+```
+S = START   Sr = START repetido   P = STOP   W/R = escritura/lectura
+
+Escribir:       S [dirección+W] [registro] [dato] P
+Leer:           S [dirección+W] [registro] Sr [dirección+R] [dato] P
+Leer ráfaga:    S [dirección+W] [registro] Sr [dirección+R] [dato 0] [dato 1] ... [dato N] P
+```
+
+Leer tiene dos partes: primero se **escribe** el número de registro y después se **lee** su contenido. El **START repetido** permite pasar de una a otra sin liberar el bus.
+
+#### `Mem_Read`/`Mem_Write` frente a `Transmit`/`Receive`
+
+`HAL_I2C_Master_Transmit` y `HAL_I2C_Master_Receive` envían y reciben bytes sin saber nada de registros. Con ellas, el número de registro se envía a mano, como un byte más:
+
+```C
+/* Leer un registro */
+HAL_I2C_Mem_Read(&hi2c1, addr, reg, I2C_MEMADD_SIZE_8BIT, &value, 1, 100);
+
+HAL_I2C_Master_Transmit(&hi2c1, addr, &reg, 1, 100);
+HAL_I2C_Master_Receive(&hi2c1, addr, &value, 1, 100);
+
+/* Escribir un registro */
+HAL_I2C_Mem_Write(&hi2c1, addr, reg, I2C_MEMADD_SIZE_8BIT, &value, 1, 100);
+
+uint8_t buf[] = { reg, value };
+HAL_I2C_Master_Transmit(&hi2c1, addr, buf, 2, 100);
+```
+
+| Característica | `Mem_Read` / `Mem_Write` | `Transmit` / `Receive` |
+| --- | --- | --- |
+| Número de registro | Es un parámetro | Primer byte del buffer |
+| Llamadas para leer | Una | Dos |
+| Entre escribir el registro y leerlo | START repetido: el bus no se libera | STOP y un nuevo START: el bus queda libre un instante |
+| Recomendado para | Dispositivos con registros o memoria | Dispositivos con comandos o tramas propias |
+| Librerías del repositorio | MPU6050, BMP280, BME688, LIS3DH, DS3231, PCA9685 | AHT10, Si7021, PN7160 |
+
+Al **escribir**, ambas formas generan la misma secuencia en el bus. Al **leer** no: el DS3231 funciona con las dos, pero algunos dispositivos exigen el START repetido.
+
+>[!Warning]
+> Nunca escriba un registro con dos llamadas a `Transmit`, una para el número y otra para el valor. Cada llamada es una transferencia nueva, así que el dispositivo interpretaría el valor como otro número de registro.
+
+#### Causas de un Error
+
+En la HAL del STM32F4, las funciones de este ejemplo devuelven `HAL_ERROR` tanto si el dispositivo no responde como si se agota el `Timeout`; **no devuelven `HAL_TIMEOUT`**. La causa se consulta con `HAL_I2C_GetError`:
+
+| Resultado | `HAL_I2C_GetError` | Significado |
+| --- | --- | --- |
+| `HAL_OK` | `HAL_I2C_ERROR_NONE` | Transferencia correcta |
+| `HAL_ERROR` | `HAL_I2C_ERROR_AF` | NACK: nadie respondió, o el dispositivo rechazó un byte |
+| `HAL_ERROR` | `HAL_I2C_ERROR_TIMEOUT` | La transferencia no terminó a tiempo |
+| `HAL_BUSY` | No es fiable: puede conservar errores anteriores | El bus sigue ocupado tras 25 ms, o hay otra transferencia en curso |
+
+---
+
+## Ejemplo 3: Leer sin Bloquear (Interrupciones)
+
+**Objetivo**: leer un sensor dejando libre el CPU mientras llegan los datos. Se usa un **MPU6050**, que entrega 14 bytes de mediciones en cada lectura.
+
+### ¿Por Qué Usar Interrupciones?
+
+Imagine que calienta comida en el microondas:
+
+- **Polling**: se queda mirando el microondas hasta que termina.
+- **Interrupción**: lo pone en marcha, hace otras cosas y vuelve cuando **suena el aviso**.
+
+Leer esos 14 bytes tarda unos 1.6 ms. Parece poco, pero a 100 MHz son unos 160 000 ciclos del CPU:
+
+```
+Polling:        CPU  [ espera los 14 bytes ][ imprime ]
+
+Interrupción:   CPU  [inicia][  otras tareas  ][ imprime ]
+                I2C          [ llegan 14 bytes ]
+                                               ^
+                                               aviso: callback
+```
+
+Ese aviso es un **callback**: una función que usted escribe, pero que **llama la HAL** cuando termina la transferencia. Si las interrupciones son nuevas para usted, la [guía de EXTI](/PerifericosBasicos/EXTI/README.md) las explica con un botón.
+
+### Paso 1: Habilitar las Interrupciones
+
+A partir de la [configuración común](#preparación-del-proyecto), vaya a `Pinout & Configuration` > `Connectivity` > `I2C1` > `NVIC Settings` y habilite **las dos**:
+
+- `I2C1 event interrupt` ✅: avisa de cada avance (dirección enviada, byte recibido...).
+- `I2C1 error interrupt` ✅: avisa de los fallos, incluido el NACK.
+
+Después, vuelva a generar el código.
+
+>[!Important]
+> Si olvida habilitarlas, `HAL_I2C_Mem_Read_IT` devuelve `HAL_OK` de todos modos, pero la lectura no funciona. Sin la de eventos nunca termina. Sin la de errores todo parece ir bien hasta que el sensor deja de responder, y entonces no llega ningún aviso.
+
+### Paso 2: Conocer la Función y sus Callbacks
+
+La función se llama igual, con `_IT` al final, y **no tiene `Timeout`**:
+
+```C
+HAL_StatusTypeDef HAL_I2C_Mem_Read_IT(I2C_HandleTypeDef *hi2c, uint16_t DevAddress,
+                                      uint16_t MemAddress, uint16_t MemAddSize,
+                                      uint8_t *pData, uint16_t Size);
+```
+
+| Si la transferencia... | La HAL llama a... |
+| --- | --- |
+| Termina bien | `HAL_I2C_MemRxCpltCallback` |
+| Falla | `HAL_I2C_ErrorCallback` |
+
+>[!Important]
+> Aquí `HAL_OK` significa que la lectura **se inició**. Los datos no están listos hasta que se ejecuta el callback.
+
+### Paso 3: Preparar el MPU6050
+
+Antes de leer sin bloquear hay que identificar el sensor y configurarlo, con las mismas funciones del [ejemplo 2](#ejemplo-2-leer-y-escribir-registros-polling). Se usan estos registros:
+
+| Registro | Número | Para qué sirve |
+| --- | --- | --- |
+| `WHO_AM_I` | `0x75` | Identificación: siempre contiene `0x68` |
+| `PWR_MGMT_1` | `0x6B` | Energía. Su bit 6 (`SLEEP`) vale 1 al encender: el sensor arranca dormido |
+| `GYRO_CONFIG` | `0x1B` | Rango del giroscopio. Con `0x00`, ±250 dps (grados por segundo) |
+| `ACCEL_CONFIG` | `0x1C` | Rango del acelerómetro. Con `0x00`, ±2 g |
+| `ACCEL_XOUT_H` | `0x3B` | La primera de las 14 casillas con mediciones |
+
+Las mediciones se leen en una sola ráfaga, a partir de `ACCEL_XOUT_H`.
+
+**Definiciones**
+
+```C
 #define MPU6050_ADDRESS     (0x68U << 1)   /* AD0 a GND. Con AD0 a 3.3 V: (0x69U << 1) */
 #define MPU6050_ID          0x68U          /* Valor esperado en WHO_AM_I */
 
@@ -622,49 +1080,14 @@ Dar nombre a los registros con `#define` hace el código mucho más fácil de le
 ```C
 static HAL_StatusTypeDef MPU_ReadID(void);
 static HAL_StatusTypeDef MPU_Configure(void);
-static HAL_StatusTypeDef MPU_ReadBurst(void);
 static void MPU_PrintBurst(const uint8_t *d);
-static void I2C_ReportError(HAL_StatusTypeDef status);
-```
-
-**Bucle principal**
-
-`ready` recuerda si el sensor ya está configurado. Tras cualquier fallo vuelve a `false`, porque si el sensor perdió la alimentación habrá vuelto a dormirse:
-
-```C
-bool ready = false;   /* true cuando el sensor está identificado y configurado */
-
-printf(CLEAR_SCREEN CURSOR_HOME COLOR_BOLD COLOR_CYAN
-    "=== MPU6050 por registros (I2C1, polling) ===" COLOR_RESET "\r\n\r\n");
-
-while (1)
-{
-  HAL_StatusTypeDef status = HAL_OK;
-
-  if (!ready)
-  {
-    status = MPU_ReadID();
-    if (status == HAL_OK) { status = MPU_Configure(); }
-  }
-
-  if (status == HAL_OK) { status = MPU_ReadBurst(); }
-  if (status != HAL_OK) { I2C_ReportError(status); }
-
-  /* Si algo falla se configura de nuevo: el sensor pudo perder la alimentación */
-  ready = (status == HAL_OK);
-
-  /* LED encendido (nivel bajo) mientras las lecturas sean correctas */
-  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, ready ? GPIO_PIN_RESET : GPIO_PIN_SET);
-
-  HAL_Delay(SAMPLE_PERIOD_MS);
-}
 ```
 
 #### Identificar el Sensor
 
 Que alguien responda en `0x68` no garantiza que sea un MPU6050: el reloj DS3231 usa la misma dirección. Por eso se lee `WHO_AM_I` antes de continuar.
 
-Con fines didácticos se lee **dos veces**, con dos métodos que [se comparan más adelante](#mem_readmem_write-frente-a-transmitreceive). En sus programas bastará con el primero.
+Igual que en el ejemplo 2, se lee con [los dos métodos](#mem_readmem_write-frente-a-transmitreceive). En sus programas bastará con el primero.
 
 ```C
 static HAL_StatusTypeDef MPU_ReadID(void)
@@ -698,7 +1121,7 @@ static HAL_StatusTypeDef MPU_ReadID(void)
 
 #### Despertar y Configurar el Sensor
 
-Para despertar el sensor hay que poner a 0 el bit `SLEEP` de `PWR_MGMT_1` **sin alterar los demás bits**. Se hace en tres pasos: leer, modificar y escribir.
+Para despertar el sensor hay que poner a 0 el bit `SLEEP` de `PWR_MGMT_1` **sin alterar los demás bits**. Es la misma técnica que se usó con `OSF`: leer, modificar y escribir.
 
 ```
 before              =  0100 0000      SLEEP (bit 6) vale 1: dormido
@@ -746,31 +1169,9 @@ static HAL_StatusTypeDef MPU_Configure(void)
 }
 ```
 
-La última escritura muestra otra ventaja: `GYRO_CONFIG` y `ACCEL_CONFIG` son registros consecutivos, así que se configuran los dos en una sola transferencia.
+En la última escritura, `GYRO_CONFIG` y `ACCEL_CONFIG` son registros consecutivos, así que se configuran los dos en una sola transferencia.
 
-#### Leer Todas las Mediciones
-
-Las mediciones ocupan 14 registros seguidos. En lugar de pedirlos uno a uno, se leen todos de una vez, en una **ráfaga**: se indica el primer registro y el MPU6050 avanza solo al siguiente después de cada byte.
-
-```C
-static HAL_StatusTypeDef MPU_ReadBurst(void)
-{
-  uint8_t d[BURST_LEN];
-
-  HAL_StatusTypeDef status = HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDRESS, ACCEL_XOUT_H_REG,
-      I2C_MEMADD_SIZE_8BIT, d, BURST_LEN, I2C_TIMEOUT_MS);
-  if (status == HAL_OK) { MPU_PrintBurst(d); }
-
-  return status;
-}
-```
-
-Así es más rápido y, además, todos los valores pertenecen al mismo instante.
-
->[!Note]
-> No todos los dispositivos avanzan de registro automáticamente. En el LIS3DH, por ejemplo, hay que activar el bit 7 del número de registro (`reg | 0x80`). Consulte la hoja de datos.
-
-#### Convertir los Bytes en Valores Útiles
+#### Convertir las Mediciones
 
 Cada medición ocupa **2 bytes**, porque no cabe en uno. El sensor envía primero el byte alto, y hay que unirlos en un número de 16 bits con signo:
 
@@ -821,191 +1222,19 @@ static void MPU_PrintBurst(const uint8_t *d)
 }
 ```
 
-#### Tratar los Errores
-
-`HAL_I2C_GetError` indica por qué falló la última operación. Si el sensor no respondió, basta con avisar y reintentar; si el problema es del bus, se reinicia el I2C:
-
-```C
-static void I2C_ReportError(HAL_StatusTypeDef status)
-{
-  uint32_t error = HAL_I2C_GetError(&hi2c1);
-
-  if (status != HAL_BUSY)
-  {
-    if (error == HAL_I2C_ERROR_NONE)
-    {
-      return;   /* El bus funcionó: el motivo ya se mostró (ID o modo sleep) */
-    }
-
-    if (error == HAL_I2C_ERROR_AF)
-    {
-      printf(COLOR_RED "ERROR: el MPU6050 no responde (NACK)." COLOR_RESET "\r\n");
-      return;
-    }
-  }
-
-  printf(COLOR_RED "ERROR: fallo del bus I2C (estado %d, error 0x%02lX)." COLOR_RESET "\r\n",
-      (int)status, (unsigned long)error);
-
-  /* Igual que en el escáner: se reinicia el periférico para el siguiente intento */
-  HAL_I2C_DeInit(&hi2c1);
-  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
-  {
-    Error_Handler();
-  }
-}
-```
-
-### Resultado con Polling
-
-Con el sensor quieto y horizontal verá algo parecido a esto:
-
-```
-=== MPU6050 por registros (I2C1, polling) ===
-
-WHO_AM_I (Mem_Read):         0x68
-WHO_AM_I (Transmit/Receive): 0x68
-PWR_MGMT_1: 0x40 -> 0x00
-Accel [mg] X=   12 Y=  -35 Z= 1004 | Gyro [mdps] X=  -1648 Y=    824 Z=   -251 | Temp 26.42 C
-```
-
-- **¿Por qué Z marca cerca de 1000 mg?** Es la gravedad: 1 g. Los otros dos ejes deben estar cerca de 0.
-- **¿Por qué el giroscopio no marca 0 si está quieto?** Cada sensor tiene un pequeño error propio (*offset*) que se corrige con una calibración.
-- **¿Por qué a veces aparece `PWR_MGMT_1: 0x00 -> 0x00`?** Si sólo resetea el STM32, el sensor sigue alimentado y ya estaba despierto.
-
-### Para Practicar con los Registros
-
-1. Incline el sensor y observe cómo la gravedad se reparte entre los ejes.
-2. Quite el `<< 1` de `MPU6050_ADDRESS` y observe el error. Así lo reconocerá cuando le ocurra sin querer.
-3. Cambie el rango del acelerómetro a ±4 g: escriba `0x08` en `ACCEL_CONFIG` (el último byte de `config`) y sustituya `16384` por `8192` en la conversión. En reposo, Z debe seguir cerca de 1000 mg.
-
-### Para Profundizar
-
-Puede saltarse esta sección en una primera lectura.
-
-#### Qué Ocurre en el Bus
-
-```
-S = START   Sr = START repetido   P = STOP   W/R = escritura/lectura
-
-Escribir:       S [dirección+W] [registro] [dato] P
-Leer:           S [dirección+W] [registro] Sr [dirección+R] [dato] P
-Leer ráfaga:    S [dirección+W] [registro] Sr [dirección+R] [dato 0] [dato 1] ... [dato N] P
-```
-
-Leer tiene dos partes: primero se **escribe** el número de registro y después se **lee** su contenido. El **START repetido** permite pasar de una a otra sin liberar el bus.
-
-#### `Mem_Read`/`Mem_Write` frente a `Transmit`/`Receive`
-
-`HAL_I2C_Master_Transmit` y `HAL_I2C_Master_Receive` envían y reciben bytes sin saber nada de registros. Con ellas, el número de registro se envía a mano, como un byte más:
-
-```C
-/* Leer un registro */
-HAL_I2C_Mem_Read(&hi2c1, addr, reg, I2C_MEMADD_SIZE_8BIT, &value, 1, 100);
-
-HAL_I2C_Master_Transmit(&hi2c1, addr, &reg, 1, 100);
-HAL_I2C_Master_Receive(&hi2c1, addr, &value, 1, 100);
-
-/* Escribir un registro */
-HAL_I2C_Mem_Write(&hi2c1, addr, reg, I2C_MEMADD_SIZE_8BIT, &value, 1, 100);
-
-uint8_t buf[] = { reg, value };
-HAL_I2C_Master_Transmit(&hi2c1, addr, buf, 2, 100);
-```
-
-| Característica | `Mem_Read` / `Mem_Write` | `Transmit` / `Receive` |
-| --- | --- | --- |
-| Número de registro | Es un parámetro | Primer byte del buffer |
-| Llamadas para leer | Una | Dos |
-| Entre escribir el registro y leerlo | START repetido: el bus no se libera | STOP y un nuevo START: el bus queda libre un instante |
-| Recomendado para | Dispositivos con registros o memoria | Dispositivos con comandos o tramas propias |
-| Librerías del repositorio | MPU6050, BMP280, BME688, LIS3DH, DS3231, PCA9685 | AHT10, Si7021, PN7160 |
-
-Al **escribir**, ambas formas generan la misma secuencia en el bus. Al **leer** no: el MPU6050 funciona con las dos, pero algunos dispositivos exigen el START repetido.
-
->[!Warning]
-> Nunca escriba un registro con dos llamadas a `Transmit`, una para el número y otra para el valor. Cada llamada es una transferencia nueva, así que el sensor interpretaría el valor como otro número de registro.
-
-#### Causas de un Error
-
-En la HAL del STM32F4, las funciones de este ejemplo devuelven `HAL_ERROR` tanto si el dispositivo no responde como si se agota el `Timeout`; **no devuelven `HAL_TIMEOUT`**. La causa se consulta con `HAL_I2C_GetError`:
-
-| Resultado | `HAL_I2C_GetError` | Significado |
-| --- | --- | --- |
-| `HAL_OK` | `HAL_I2C_ERROR_NONE` | Transferencia correcta |
-| `HAL_ERROR` | `HAL_I2C_ERROR_AF` | NACK: nadie respondió, o el dispositivo rechazó un byte |
-| `HAL_ERROR` | `HAL_I2C_ERROR_TIMEOUT` | La transferencia no terminó a tiempo |
-| `HAL_BUSY` | No es fiable: puede conservar errores anteriores | El bus sigue ocupado tras 25 ms, o hay otra transferencia en curso |
-
----
-
-## Ejemplo 3: Leer sin Bloquear (Interrupciones)
-
-**Objetivo**: leer las mismas mediciones dejando libre el CPU mientras llegan los datos.
-
-### ¿Por Qué Usar Interrupciones?
-
-Imagine que calienta comida en el microondas:
-
-- **Polling**: se queda mirando el microondas hasta que termina.
-- **Interrupción**: lo pone en marcha, hace otras cosas y vuelve cuando **suena el aviso**.
-
-Leer la ráfaga tarda unos 1.6 ms. Parece poco, pero a 100 MHz son unos 160 000 ciclos del CPU:
-
-```
-Polling:        CPU  [ espera los 14 bytes ][ imprime ]
-
-Interrupción:   CPU  [inicia][  otras tareas  ][ imprime ]
-                I2C          [ llegan 14 bytes ]
-                                               ^
-                                               aviso: callback
-```
-
-Ese aviso es un **callback**: una función que usted escribe, pero que **llama la HAL** cuando termina la transferencia. Si las interrupciones son nuevas para usted, la [guía de EXTI](/PerifericosBasicos/EXTI/README.md) las explica con un botón.
-
-### Paso 1: Habilitar las Interrupciones
-
-A partir de la [configuración común](#preparación-del-proyecto), vaya a `Pinout & Configuration` > `Connectivity` > `I2C1` > `NVIC Settings` y habilite **las dos**:
-
-- `I2C1 event interrupt` ✅: avisa de cada avance (dirección enviada, byte recibido...).
-- `I2C1 error interrupt` ✅: avisa de los fallos, incluido el NACK.
-
-Después, vuelva a generar el código.
-
->[!Important]
-> Si olvida habilitarlas, `HAL_I2C_Mem_Read_IT` devuelve `HAL_OK` de todos modos, pero la lectura no funciona. Sin la de eventos nunca termina. Sin la de errores todo parece ir bien hasta que el sensor deja de responder, y entonces no llega ningún aviso.
-
-### Paso 2: Conocer la Función y sus Callbacks
-
-La función se llama igual, con `_IT` al final, y **no tiene `Timeout`**:
-
-```C
-HAL_StatusTypeDef HAL_I2C_Mem_Read_IT(I2C_HandleTypeDef *hi2c, uint16_t DevAddress,
-                                      uint16_t MemAddress, uint16_t MemAddSize,
-                                      uint8_t *pData, uint16_t Size);
-```
-
-| Si la transferencia... | La HAL llama a... |
-| --- | --- |
-| Termina bien | `HAL_I2C_MemRxCpltCallback` |
-| Falla | `HAL_I2C_ErrorCallback` |
-
->[!Important]
-> Aquí `HAL_OK` significa que la lectura **se inició**. Los datos no están listos hasta que se ejecuta el callback.
-
-### Paso 3: Escribir el Código
+### Paso 4: Escribir el Código
 
 Parta del código del [ejemplo 2](#código-del-ejemplo-con-polling), con estos cambios:
 
 | Parte | Qué hacer |
 | --- | --- |
-| Includes, definiciones y `__io_putchar` | Conservar |
-| `MPU_ReadID`, `MPU_Configure`, `ToInt16`, `MPU_PrintBurst`, `I2C_ReportError` | Conservar, con sus prototipos |
-| `MPU_ReadBurst` y su prototipo | Sustituir por `MPU_StartBurst` |
-| Estado, variables globales y callbacks | Añadir |
+| Includes y `__io_putchar` | Conservar |
+| `I2C_ReportError` | Conservar, con su prototipo. Cambie `DS3231` por `MPU6050` en el mensaje |
+| Definiciones, prototipos y funciones del DS3231 | Sustituir por los del MPU6050, del paso 3 |
+| `MPU_StartBurst`, estado, variables globales y callbacks | Añadir |
 | Bucle principal | Sustituir |
 
-La identificación y la configuración siguen siendo bloqueantes. Sólo se ejecutan al arrancar o tras un fallo, así que no vale la pena complicarlas.
+La identificación y la configuración son bloqueantes. Sólo se ejecutan al arrancar o tras un fallo, así que no vale la pena complicarlas.
 
 **Estado de la transferencia**
 
@@ -1162,6 +1391,12 @@ Vueltas:  2000 | Accel [mg] X=   12 Y=  -35 Z= 1004 | Gyro [mdps] X=  -1648 Y=  
 
 `Vueltas` indica cuántas veces se repitió el bucle principal **mientras llegaban los datos**. Con polling sería 0: es el tiempo que ahora queda libre para otras tareas. El número exacto depende del compilador y de lo que haga el bucle.
 
+Con el sensor quieto y horizontal:
+
+- **¿Por qué Z marca cerca de 1000 mg?** Es la gravedad: 1 g. Los otros dos ejes deben estar cerca de 0.
+- **¿Por qué el giroscopio no marca 0 si está quieto?** Cada sensor tiene un pequeño error propio (*offset*) que se corrige con una calibración.
+- **¿Por qué a veces aparece `PWR_MGMT_1: 0x00 -> 0x00`?** Si sólo resetea el STM32, el sensor sigue alimentado y ya estaba despierto.
+
 >[!Note]
 > `printf` sigue siendo bloqueante: cada línea tarda unos 10 ms a 115200 baudios, más que la propia lectura I2C. En una aplicación real, combine esta lectura con la [transmisión UART por interrupción](/PerifericosBasicos/UART/README.md#transmisión-por-interrupción).
 
@@ -1179,6 +1414,8 @@ Vueltas:  2000 | Accel [mg] X=   12 Y=  -35 Z= 1004 | Gyro [mdps] X=  -1648 Y=  
 1. Cambie `SAMPLE_PERIOD_MS` a `100` para leer diez veces por segundo.
 2. Deshabilite `I2C1 event interrupt` en CubeMX, genere el código y observe el error. Es el mismo que verá si algún día olvida habilitarla.
 3. Declare un contador y increméntelo donde dice `Aquí puede ejecutarse cualquier otra tarea`. Imprímalo junto a `Vueltas`: seguirá aumentando mientras se lee el sensor.
+4. Incline el sensor y observe cómo la gravedad se reparte entre los ejes.
+5. Cambie el rango del acelerómetro a ±4 g: escriba `0x08` en `ACCEL_CONFIG` (el último byte de `config`) y sustituya `16384` por `8192` en la conversión. En reposo, Z debe seguir cerca de 1000 mg.
 
 ### ¿Polling o Interrupciones?
 
@@ -1236,6 +1473,16 @@ Si algo no funciona, compruebe en este orden:
 | Aparecen menos dispositivos de los conectados | Direcciones repetidas | Pines de selección de dirección (`AD0`, `SDO`, `A0`...) |
 | Aparece una dirección inesperada | Otro chip en el mismo módulo, o una variante con otra dirección | Hoja de datos y serigrafía del módulo |
 
+**El DS3231**
+
+| Síntoma | Causa probable | Qué revisar |
+| --- | --- | --- |
+| `el DS3231 no responde (NACK)` | Módulo sin alimentación o mal conectado | Ejecutar `I2C_Scanner`: debe aparecer `0x68` |
+| La hora es incorrecta y aparece `El reloj ya estaba en hora` | Otro programa lo ajustó antes, quizá en formato de 12 horas | Usar `FORCE_SET_TIME` como se explica en [Poner el Reloj en Hora](#poner-el-reloj-en-hora) |
+| La hora vuelve a `INIT_` en cada arranque | `FORCE_SET_TIME` se quedó en `1`, o el módulo no tiene pila o está agotada | `FORCE_SET_TIME` a `0`; pila del módulo |
+| `el oscilador del reloj sigue parado` | El reloj aún está arrancando tras recibir alimentación | Esperar unos segundos: el programa lo reintenta. Si continúa, revisar el módulo |
+| La temperatura marca `0.00` al principio | Todavía no ha hecho la primera medición | Esperar unos segundos |
+
 **El MPU6050**
 
 | Síntoma | Causa probable | Qué revisar |
@@ -1252,12 +1499,12 @@ En los mensajes de error, `estado` es el valor devuelto por la HAL: `1` es `HAL_
 ## Consideraciones Importantes
 
 - **Compruebe siempre el valor devuelto** por la HAL. Si una lectura falla, el buffer no contiene datos válidos.
-- **Un ACK sólo confirma que hay alguien en esa dirección**, no qué dispositivo es. Lea su registro de identificación, si lo tiene.
+- **Un ACK sólo confirma que hay alguien en esa dirección**, no qué dispositivo es. Lea su registro de identificación, si lo tiene: el MPU6050 lo tiene y el DS3231, no.
 - **`WHO_AM_I` no es la dirección I2C**, aunque en el MPU6050 coincidan: devuelve `0x68` incluso con `AD0` en alto, cuando su dirección es `0x69`.
 - **Empiece a 100 kHz.** Suba a 400 kHz sólo si todos los dispositivos del bus lo admiten y el cableado es corto.
 - **El escáner es una herramienta de diagnóstico.** Es bloqueante, así que no lo ejecute continuamente en una aplicación final.
 
-Cuando domine estos ejemplos, compare su código con la [librería MPU6050](/Librerias/MPU6050/) del repositorio: usa estas mismas funciones.
+Cuando domine estos ejemplos, compare su código con las librerías [DS3231](</Librerias/DS3231(RTC_Module)/>) y [MPU6050](/Librerias/MPU6050/) del repositorio: usan estas mismas funciones.
 
 ---
 
@@ -1267,7 +1514,7 @@ Cuando domine estos ejemplos, compare su código con la [librería MPU6050](/Lib
 I2C/
 ├── README.md
 ├── I2C_Scanner/        # Ejemplo 1: escáner de direcciones del bus
-├── I2C_Mem_Polling/    # Ejemplo 2: registros de un MPU6050 en modo bloqueante
+├── I2C_Mem_Polling/    # Ejemplo 2: registros de un DS3231 en modo bloqueante
 └── I2C_Mem_IT/         # Ejemplo 3: lectura de un MPU6050 por interrupciones
 ```
 
