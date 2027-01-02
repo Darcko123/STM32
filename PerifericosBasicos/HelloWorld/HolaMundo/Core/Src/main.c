@@ -94,21 +94,21 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  // ======================================
+	  // === Forma 1: HAL_GPIO_WritePin() con 0 y 1 (el LED enciende con 0) ===
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, 0);
 	  HAL_Delay(2000);
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, 1);
 	  HAL_Delay(2000);
 	  // ======================================
 
-	  // ======================================
+	  // === Forma 2: HAL_GPIO_WritePin() con constantes, más legible ===
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
 	  HAL_Delay(1000);
 	  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
 	  HAL_Delay(1000);
 	  // ======================================
 
-	  // ======================================
+	  // === Forma 3: HAL_GPIO_TogglePin(), invierte el estado actual ===
 	  HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
 	  HAL_Delay(300);
 	  HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);

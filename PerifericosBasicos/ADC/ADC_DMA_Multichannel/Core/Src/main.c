@@ -169,14 +169,14 @@ int main(void)
    * HAL_ADCEx_Calibration_Start():
    * - Ejecuta una calibración automática del ADC
    * - Compensa desviaciones y mejora la precisión
-   * - Solo disponible en STM32F1 (no en todas las familias)
+   * - Disponible en STM32F1 y otras familias, pero no en STM32F4
    * - Se recomienda ejecutar después de cada power-on o reset
    *
    * PROCESO DE CALIBRACIÓN:
    * 1. Desconecta todas las entradas del ADC
    * 2. Mide el offset interno
    * 3. Ajusta los registros de calibración
-   * 4. Tarda aproximadamente 83 ciclos ADC (~7 µs a 12 MHz)
+   * 4. Tarda aproximadamente 83 ciclos ADC (~21 µs a 4 MHz, el reloj del ADC en este proyecto)
    *
    * IMPORTANTE: Debe llamarse ANTES de iniciar conversiones
    */
@@ -188,14 +188,16 @@ int main(void)
    * HAL_ADC_Start_DMA():
    * - Inicia el ADC en modo DMA con escaneo de múltiples canales
    * - Configura el DMA para transferir datos automáticamente
-   * - En este caso, DMA en modo NORMAL (no circular)
+   * - El DMA está en modo CIRCULAR: tras copiar los 3 valores vuelve al inicio
+   *   de ADC_VAL y queda listo para la siguiente secuencia
    *
    * PARÁMETROS:
    * @param &hadc1: Puntero al manejador del ADC
    * @param (uint32_t *)ADC_VAL: Dirección de memoria destino
    *        - Se hace cast a uint32_t* aunque ADC_VAL es uint16_t[]
    *        - Esto es seguro porque la HAL maneja correctamente el tamaño
-   * @param 1: Número de conversiones a transferir antes de generar interrupción
+   * @param ADC_BUFFER_SIZE: Número de conversiones a transferir (3) antes de
+   *        llamar a HAL_ADC_ConvCpltCallback()
    *
    */
   HAL_ADC_Start_DMA(&hadc1, (uint32_t *)ADC_VAL, ADC_BUFFER_SIZE);
@@ -464,12 +466,12 @@ void HAL_ADC_ConvCpltCallback(ADC_HandleTypeDef *hadc)
 }
 
 /**
-  * @brief  Callback de media conversión (AGREGAR ESTE)
+  * @brief  Callback que se ejecuta cuando el DMA ha llenado la mitad del buffer.
   */
 void HAL_ADC_ConvHalfCpltCallback(ADC_HandleTypeDef *hadc)
 {
-    // Vacío pero necesario para evitar saturación
-    // En modo circular con 3 conversiones, esto se llama constantemente
+    // Este ejemplo no lo usa. La HAL ya define una versión vacía (__weak), así que
+    // también se podría omitir
 }
 
 /* USER CODE END 4 */

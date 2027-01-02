@@ -7,13 +7,14 @@
   * @description
   * Este programa implementa un escáner de teclado matricial 4x4 para microcontroladores STM32.
   * Características:
-  * - Antirrebote de hardware con retardo configurable
+  * - Antirrebote por software con retardo configurable
   * - Detección de pulsaciones de teclas con prevención de repetición
   * - Salida UART para la pantalla del terminal
   * - Borrado de la pantalla del terminal entre pulsaciones de teclas
   * 
   * Configuración de hardware:
-  * - Filas (R1-R4): Pines de salida configurados como push-pull
+  * - Filas (R1-R4): Pines de salida configurados como open-drain (evita cortocircuitos
+  *   entre filas al pulsar dos teclas de la misma columna)
   * - Columnas (C1-C4): Pines de entrada con resistencias pull-up
   * - UART1: 115200 baudios, configuración 8N1
   * 
@@ -39,8 +40,10 @@
 #include "main.h"
 
 /* Private includes ----------------------------------------------------------*/
+/* USER CODE BEGIN Includes */
 #include "stdio.h"
 #include "string.h"
+#include "ANSII_Codes.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -54,7 +57,11 @@
 // Configuración del tiempo de debounce (en milisegundos)
 #define DEBOUNCE_TIME       50      // Tiempo mínimo entre lecturas de teclas
 #define KEY_REPEAT_TIME     200     // Tiempo antes de permitir la repetición de la misma tecla
-#define KEY_RELEASE_TIME    500     // Tiempo de espera antes de borrar la última tecla
+#define KEY_RELEASE_TIME    500     // Tiempo sin pulsaciones antes de olvidar la última tecla
+#define KEY_DISPLAY_TIME    2000    // Tiempo que la tecla permanece visible en la terminal
+
+// Limpia la línea actual de la terminal y escribe el prompt
+#define PROMPT              "\r" CLEAR_LINE "KEY = "
 
 /* USER CODE END PD */
 
@@ -70,18 +77,15 @@ UART_HandleTypeDef huart1;
 // Variables de seguimiento del estado del teclado
 static uint32_t lastKeyTime = 0;  // Marca de tiempo de la última pulsación de tecla válida
 static char lastKey = 0;          // Última tecla presionada
-static uint8_t keyReleased = 1;   // Bandera para rastrear si se soltó la tecla
 
 // Variables de búfer para la transmisión UART
 char pressedKey;      // Tecla actual
 char keyPressed;      // Valor de tecla para ser transmitida
-char buffer[10];      // Búfer para formateo de sprintf
+char buffer[20];      // Búfer para formateo de snprintf
 
-// Secuencias de escape ANSI para control del terminal
-//uint8_t cls[] = "\e[1;1H\e[2J";   // Mueve el cursos a (1,1) y limpia la pantalla
-uint8_t clearLine[] = "\r\033[K";        // Retorno de carro + borrar hasta el final de la línea
-uint8_t homeCursor[] = "\r";             // Solo retorno de carro (vuelve al inicio de línea)
-uint8_t showPrompt[] = "KEY = ";         // Prompt fijo
+// Estado de la línea mostrada en la terminal
+static uint32_t lastShownTime = 0;  // Marca de tiempo de la última tecla mostrada
+static uint8_t keyShown = 0;        // Bandera: hay una tecla visible en la terminal
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -135,7 +139,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
 
   // Enviar prompt inicial
-  HAL_UART_Transmit(&huart1, (uint8_t*)showPrompt, strlen(showPrompt), 1000);
+  HAL_UART_Transmit(&huart1, (uint8_t*)PROMPT, strlen(PROMPT), 1000);
 
   /* USER CODE END 2 */
 
@@ -149,29 +153,18 @@ int main(void)
     // Transmitir solo si se detectó una tecla válida (retorno distinto de cero)
     if(keyPressed != 0)
     {
-    	// Borrar la línea actual y mostrar la nueva tecla
-		HAL_UART_Transmit(&huart1, clearLine, strlen((char*)clearLine), 1000);
-
-		// Mostrar el prompt con la tecla presionada
-		sprintf(buffer, "KEY = %c", keyPressed);
-
-		// Limpiar la pantalla del terminal usando la secuencia de escape ANSI
+    	// Borrar la línea actual y mostrar el prompt con la tecla presionada
+		snprintf(buffer, sizeof(buffer), PROMPT "%c", keyPressed);
 		HAL_UART_Transmit(&huart1, (uint8_t*)buffer, strlen(buffer), 1000);
-    }else
-    {
-    	// Cuando no hay tecla, mantener solo el prompt visible
-		// Esto se hace automáticamente ya que no borramos la pantalla completa
-		// Solo actualizamos si es necesario mantener consistencia
-    	static uint32_t lastNoKeyTime = 0;
-		uint32_t currentTime = HAL_GetTick();
 
-		// Actualizar el prompt vacío periódicamente (cada 2 segundos) para mantenerlo visible
-		if ((currentTime - lastNoKeyTime) > 2000)
-		{
-			HAL_UART_Transmit(&huart1, homeCursor, strlen((char*)homeCursor), 1000);
-			HAL_UART_Transmit(&huart1, showPrompt, strlen((char*)showPrompt), 1000);
-			lastNoKeyTime = currentTime;
-		}
+		lastShownTime = HAL_GetTick();
+		keyShown = 1;
+    }
+    else if(keyShown && (HAL_GetTick() - lastShownTime) > KEY_DISPLAY_TIME)
+    {
+    	// Borrar la tecla mostrada y dejar solo el prompt (una única vez)
+		HAL_UART_Transmit(&huart1, (uint8_t*)PROMPT, strlen(PROMPT), 1000);
+		keyShown = 0;
     }
 
     // Pequeña pausa para evitar uso excesivo de CPU
@@ -282,7 +275,7 @@ static void MX_GPIO_Init(void)
 
   /*Configure GPIO pins : R4_Pin R3_Pin R2_Pin R1_Pin */
   GPIO_InitStruct.Pin = R4_Pin|R3_Pin|R2_Pin|R1_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_OD;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -299,7 +292,7 @@ static void MX_GPIO_Init(void)
  *          1. Configura todas las filas en HIGH
  *          2. Para cada fila
  *            a) Configura la fila actual en LOW
- *            b) Lee tolas las columnas
+ *            b) Lee todas las columnas
  *            c) Si la columna es LOW, la tecla presionada es [fila][columna]
  *            d) Restaura las filas en HIGH
  *          3. Implementa la eliminación de rebotes y la prevención de repetición
@@ -310,17 +303,18 @@ static void MX_GPIO_Init(void)
  *          - Cuando se pulsa una tecla, conecta la fila con la columna
  *          - El LOW de la fila se propaga a la columna
  *          - Esto crea una lectura LOW en el pin de la columna     
+ *          - Las filas son open-drain: en HIGH el pin queda libre, no conectado a 3.3 V
  * 
  * @retval char: carácter ASCII de la tecla presionada, o 0 si no se presionó ninguna tecla
  */
 char Read_Keypad(void)
 {
-  // Keypad character mapping
+  // Carácter de cada tecla: keyMap[fila][columna]
 	char keyMap[4][4] =
 	{
 		{'1', '2', '3', 'A'}, // Fila 1
 		{'4', '5', '6', 'B'}, // Fila 2
-		{'7', '8', '9', 'C'}, // FIla 3
+		{'7', '8', '9', 'C'}, // Fila 3
 		{'*', '0', '#', 'D'}  // Fila 4
 	};
 
@@ -332,7 +326,7 @@ char Read_Keypad(void)
     R4_GPIO_Port
   };
 
-  // Definiciones de pines GPIO paracada fila
+  // Definiciones de pines GPIO para cada fila
 	uint16_t rowPins[4] = {
     R1_Pin, 
     R2_Pin, 
@@ -348,7 +342,7 @@ char Read_Keypad(void)
     C4_GPIO_Port
   };
 
-  // Definiciones de pines GPIO paracada columna
+  // Definiciones de pines GPIO para cada columna
 	uint16_t colPins[4] = {
     C1_Pin, 
     C2_Pin, 
@@ -366,8 +360,8 @@ char Read_Keypad(void)
 		return 0;  // No leer si no ha pasado el tiempo de debounce
 	}
 
-  // INICIALIZACIÓN: Configura todos las filas en HIGH antes de escanear
-  // Esto asegura empezar en un estadi conocido
+  // INICIALIZACIÓN: Configura todas las filas en HIGH antes de escanear
+  // Esto asegura empezar en un estado conocido
 	for(int i = 0; i < 4; i++)
 	{
 		HAL_GPIO_WritePin(rowPorts[i], rowPins[i], GPIO_PIN_SET);
@@ -396,12 +390,11 @@ char Read_Keypad(void)
         // Permitir la misma pulsación de tecla solo si:
         //    1. Es una tecla diferente a la anterior, O
         //    2. Ha transcurrido suficiente tiempo desde la última pulsación de la misma tecla
-				if(pressedKey != lastKey || (currentTime - lastKey) > KEY_REPEAT_TIME)
+				if(pressedKey != lastKey || (currentTime - lastKeyTime) > KEY_REPEAT_TIME)
 				{
           // Actualizar el estado de las variables
 					lastKey = pressedKey;
 					lastKeyTime = currentTime;
-          keyReleased = 0;  // Marcar la tecla como presionada actualmente
 
 					// Restaurar todas las filas a HIGH
 					for(int i = 0; i < 4; i++)
@@ -424,7 +417,6 @@ char Read_Keypad(void)
 	if((currentTime - lastKeyTime) > KEY_RELEASE_TIME)
 	{
 		lastKey = 0;
-    keyReleased = 1;
 	}
 
 	return 0;	// No hay tecla presionada

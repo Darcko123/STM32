@@ -5,7 +5,7 @@
   * @brief          : Interrupción por Timer
   ******************************************************************************
   * Configuración:
-  * - TIM2: Interrupción cada 200 ms (5Hz)
+  * - TIM2: Interrupción cada 200 ms (5Hz). El LED completa un parpadeo cada 2 interrupciones
   * - TIM3: Interrupción cada 500 ms (2Hz)
   * - TIM4: Interrupción cada 750 ms (1.33Hz)
   ******************************************************************************

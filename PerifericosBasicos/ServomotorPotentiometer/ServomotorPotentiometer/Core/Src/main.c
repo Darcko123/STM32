@@ -59,12 +59,12 @@ static void MX_TIM1_Init(void);
  * @brief Ajusta el ángulo del servomotor generando una señal PWM.
  * @param htim Puntero al manejador del Timer.
  * @param channel Canal del Timer donde está conectado el servomotor.
- * @param angle Ángulo deseado (0 a 180 grados).
+ * @param angle Ángulo deseado (0 a 180 grados). Los valores mayores se limitan a 180.
  *
  * La conversión de ángulo a pulso PWM se realiza mediante la ecuación:
  *    pulse = 5.56 * angle + 250;
- * donde 5.56 es la relación entre el ángulo y el ancho de pulso en microsegundos,
- * y 250 es el pulso mínimo correspondiente a 0°.
+ * donde 5.56 son las cuentas del Timer por cada grado (unos 2 µs por cuenta)
+ * y 250 es el pulso mínimo, unos 0.5 ms, correspondiente a 0°.
  */
 void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle);
 
@@ -344,19 +344,22 @@ static void MX_GPIO_Init(void)
  * @brief Ajusta el ángulo del servomotor generando una señal PWM.
  * @param htim Puntero al manejador del Timer.
  * @param channel Canal del Timer donde está conectado el servomotor.
- * @param angle �?ngulo deseado (0 a 180 grados).
+ * @param angle Ángulo deseado (0 a 180 grados). Los valores mayores se limitan a 180.
  *
  * La conversión de ángulo a pulso PWM se realiza mediante la ecuación:
  *    pulse = 5.56 * angle + 250;
- * donde 5.56 es la relación entre el ángulo y el ancho de pulso en microsegundos,
- * y 250 es el pulso mínimo correspondiente a 0°.
+ * donde 5.56 son las cuentas del Timer por cada grado (unos 2 µs por cuenta)
+ * y 250 es el pulso mínimo, unos 0.5 ms, correspondiente a 0°.
  */
 void set_servo_angle(TIM_HandleTypeDef *htim, uint32_t channel, uint8_t angle)
 {
-    // 1. Calcular la duración del pulso en función del ángulo
+    // 1. Limitar el ángulo: un pulso fuera de rango fuerza el servo contra su tope
+    if (angle > 180) angle = 180;
+
+    // 2. Calcular la duración del pulso en función del ángulo
     uint16_t pulse = (uint16_t)(5.56 * angle + 250);
 
-    // 2. Establecer la comparación del Timer en el canal especificado
+    // 3. Establecer la comparación del Timer en el canal especificado
     __HAL_TIM_SET_COMPARE(htim, channel, pulse);
 }
 

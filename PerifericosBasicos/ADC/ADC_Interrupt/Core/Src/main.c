@@ -118,7 +118,8 @@ int main(void)
    * 
    * HAL_ADC_Start_IT():
    * - Inicia el ADC en modo interrupción
-   * - Habilita la interrupción ADC1 en el NVIC
+   * - Habilita en el ADC el aviso de fin de conversión (EOC). La interrupción
+   *   en el NVIC ya la habilitó el código generado por CubeMX
    * - El ADC comenzará conversiones continuas automáticamente
    * - Cada vez que finaliza una conversión, se genera una interrupción
    *   y se llama al callback HAL_ADC_ConvCpltCallback()
@@ -295,7 +296,9 @@ static void MX_GPIO_Init(void)
 /* USER CODE BEGIN 4 */
 
 /**
-  * @brief  Callback ejecutado cuando el DMA completa la conversión de todos los canales.
+  * @brief  Callback ejecutado cada vez que el ADC termina una conversión.
+  * @note   Se ejecuta dentro de la interrupción. Transmitir aquí por UART es
+  *         bloqueante: sirve para aprender, pero no para una aplicación real
   * @param  hadc: puntero al manejador del ADC.
   * @retval None
   */
