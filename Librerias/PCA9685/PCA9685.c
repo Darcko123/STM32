@@ -90,20 +90,14 @@ static PCA9685_Status_t pca9685_SetPWMFrequency(uint16_t frequency)
     HAL_StatusTypeDef hal_status;
     PCA9685_Status_t status;
     uint8_t prescale;
+    uint32_t divisor = 4096UL * frequency;
+    uint32_t value;
 
-    // Calcular el prescaler
-    if(frequency >= 1526)
-    {
-        prescale = 0x03;
-    }
-    else if(frequency <= 24)
-    {
-        prescale = 0xFF;
-    }
-    else
-    {
-        prescale = (uint8_t)(25000000 / (4096 * frequency)); // Oscilador interno de 25 MHz
-    }
+    // Hoja de datos: PRE_SCALE = round(osc / (4096 * f)) - 1
+    value = (PCA9685_OSC_FREQ + divisor / 2U) / divisor - 1U;
+
+    // Con un oscilador calibrado por encima de 25 MHz, 24 Hz puede no caber en 8 bits
+    prescale = (value > 0xFFU) ? 0xFFU : (uint8_t)value;
 
     // Entrar a modo sleep
     status = pca9685_SetBit(PCA9685_MODE1, PCA9685_MODE1_SLEEP_BIT, 1);

@@ -49,8 +49,8 @@
 #define PCA_SERVO_90        307U
 #define PCA_SERVO_180       511U
 
-/* PRE_SCALE que escribe Init a 50 Hz: 25 MHz / (4096 * 50) truncado */
-#define PCA_PRESCALE_50HZ   122U
+/* PRE_SCALE que escribe Init a 50 Hz: round(25 MHz / (4096 * 50)) - 1 */
+#define PCA_PRESCALE_50HZ   121U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -586,11 +586,11 @@ static void PCA9685_TestErrores(void)
 
 static void PCA9685_TestFrecuencia(void)
 {
-	/* PRE_SCALE esperado: 25 MHz / (4096 * f) truncado; los extremos los fija la librería */
+	/* PRE_SCALE esperado: round(25 MHz / (4096 * f)) - 1, con PCA9685_OSC_FREQ sin calibrar */
 	static const struct { uint16_t f; uint8_t pre; } tabla[] = {
-		{ 1000U, 6U },
-		{ 24U,   0xFFU },
-		{ 1526U, 0x03U },
+		{ 1000U, 5U },
+		{ 24U,   253U },
+		{ 1526U, 3U },
 		{ PCA_FREQ_SERVO, PCA_PRESCALE_50HZ },   /* Restaura la frecuencia de trabajo */
 	};
 

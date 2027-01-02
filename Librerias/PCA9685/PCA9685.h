@@ -47,6 +47,15 @@
 #define PCA9685_MODE1_AI_BIT        5    /**< Bit para habilitar auto-incremento de direcciones */
 #define PCA9685_MODE1_RESTART_BIT   7    /**< Bit para reinicio del dispositivo */
 
+/**
+ * @brief Frecuencia del oscilador interno en Hz (25 MHz nominales).
+ * @note Varía de un chip a otro. Para calibrarlo, se mide la frecuencia real de
+ * una salida y se define como medida * 4096 * (PRE_SCALE + 1).
+ */
+#ifndef PCA9685_OSC_FREQ
+#define PCA9685_OSC_FREQ 25000000UL
+#endif
+
 // Timeout
 #define PCA9685_MAX_TIMEOUT 800          /**< Tiempo máximo de espera para operaciones I2C en ms */
 

@@ -272,6 +272,9 @@ PCA9685_Status_t PCA9685_Init(I2C_HandleTypeDef *hi2c, uint16_t frequency);
 
 **Retorna**: `PCA9685_OK` si la inicialización fue exitosa, `PCA9685_INVALID_PARAM` si el handle es NULL o la frecuencia está fuera de rango, `PCA9685_TIMEOUT` o `PCA9685_ERROR` si falla la comunicación I2C.
 
+> [!NOTE]
+> La frecuencia se calcula suponiendo que el oscilador interno va a 25 MHz, pero varía de un chip a otro. Si necesita más precisión, mida la frecuencia de una salida y ajuste `PCA9685_OSC_FREQ` en las opciones del compilador. Su valor es `medida × 4096 × (PRE_SCALE + 1)`: con `PCA9685_Init(&hi2c1, 50)` el `PRE_SCALE` es 121, así que si mide 52 Hz, defina `PCA9685_OSC_FREQ=25985024UL`.
+
 ---
 
 #### `PCA9685_DeInit()` - Desinicialización del Driver
