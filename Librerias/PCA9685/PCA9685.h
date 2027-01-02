@@ -8,8 +8,8 @@
  * suaves de servomotores conectados al PCA9685.
  *
  * @author Daniel Ruiz
- * @date Noviembre 16, 2026
- * @version 2.1.1
+ * @date Enero 01, 2027
+ * @version 2.2.0
  */
 
 #ifndef PCA9685_H
@@ -46,6 +46,15 @@
 #define PCA9685_MODE1_SLEEP_BIT     4    /**< Bit para entrar/salir del modo de bajo consumo */
 #define PCA9685_MODE1_AI_BIT        5    /**< Bit para habilitar auto-incremento de direcciones */
 #define PCA9685_MODE1_RESTART_BIT   7    /**< Bit para reinicio del dispositivo */
+
+/**
+ * @brief Frecuencia del oscilador interno en Hz (25 MHz nominales).
+ * @note Varía de un chip a otro. Para calibrarlo, se mide la frecuencia real de
+ * una salida y se define como medida * 4096 * (PRE_SCALE + 1).
+ */
+#ifndef PCA9685_OSC_FREQ
+#define PCA9685_OSC_FREQ 25000000UL
+#endif
 
 // Timeout
 #define PCA9685_MAX_TIMEOUT 800          /**< Tiempo máximo de espera para operaciones I2C en ms */
